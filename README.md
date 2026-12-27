@@ -44,10 +44,10 @@ Nothing on Dawgcord can be bought. Every feature is free for everyone.
 
 | Repository | What it is |
 |---|---|
-| [dawgcord](https://github.com/Blackhu4/dawgcord) | The server and the web app |
-| [dawgcord-android](https://github.com/Blackhu4/dawgcord-android) | Native Android app (Kotlin, Jetpack Compose) |
-| [dawgcord-ios](https://github.com/Blackhu4/dawgcord-ios) | Native iPhone and iPad app (SwiftUI) |
-| [dawgcord-desktop](https://github.com/Blackhu4/dawgcord-desktop) | Desktop app for Windows, macOS and Linux (Rust) |
+| [dawgcord](https://github.com/Dawgcord/dawgcord) | The server and the web app |
+| [dawgcord-android](https://github.com/Dawgcord/dawgcord-android) | Native Android app (Kotlin, Jetpack Compose) |
+| [dawgcord-ios](https://github.com/Dawgcord/dawgcord-ios) | Native iPhone and iPad app (SwiftUI) |
+| [dawgcord-desktop](https://github.com/Dawgcord/dawgcord-desktop) | Desktop app for Windows, macOS and Linux (Rust) |
 
 ## Getting started
 
