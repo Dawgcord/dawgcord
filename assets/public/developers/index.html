@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{{TITLE}}</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/developers/portal.css" />
+    <script id="portal-config" type="application/json">
+      {{CONFIG}}
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#view">Skip to content</a>
+    <header class="topbar">
+      <a class="brand" href="/developers/applications" data-link>
+        <img id="brand-icon" class="brand-icon" src="/static/logo.png" alt="" width="32" height="32" />
+        <strong id="brand-name"></strong>
+        <span class="brand-tag">Developers</span>
+      </a>
+      <nav class="topbar-links" aria-label="Developer resources">
+        <a href="/developers/applications" data-link>Applications</a>
+        <a href="/developers/docs" id="docs-link">Documentation</a>
+        <a class="cta" href="/channels/@me">Open the app</a>
+      </nav>
+    </header>
+    <div class="layout">
+      <aside class="sidebar">
+        <nav id="nav" aria-label="Developer Portal"></nav>
+        <p class="sidebar-foot">Build bots, OAuth2 apps, activities and profile widgets for this instance. The API works like Discord's, so most Discord libraries work unchanged.</p>
+      </aside>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+    <script src="/developers/portal.js"></script>
+  </body>
+</html>

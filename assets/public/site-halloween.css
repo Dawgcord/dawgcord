@@ -1,0 +1,90 @@
+html[data-season="halloween"] {
+  --fx-sky: #170c29;
+  --fx-sky-2: #251341;
+  --fx-sky-3: #3c2066;
+  --fx-sky-4: #573189;
+  --fx-sky-art:
+    radial-gradient(circle at 86% 24%, #fff1d6 0 34px, rgba(255, 228, 180, .28) 36px, rgba(255, 200, 140, .08) 90px, transparent 160px),
+    radial-gradient(40% 32% at 50% 0%, rgba(196, 163, 242, .14), transparent 72%),
+    radial-gradient(34% 40% at 12% 70%, rgba(255, 157, 79, .1), transparent 74%);
+  --fx-band-art:
+    radial-gradient(circle at 90% 18%, #fff1d6 0 18px, rgba(255, 228, 180, .22) 20px, transparent 70px),
+    radial-gradient(36% 60% at 10% 100%, rgba(255, 157, 79, .1), transparent 74%);
+  --fx-on-sky: #fff8f0;
+  --fx-on-sky-2: #e6d9f5;
+  --fx-on-sky-3: #bfaedb;
+  --fx-hi: #ffa65c;
+  --fx-hi-ink: #2a1730;
+  --fx-hi-ring: #c98bff;
+  --fx-cta: #ffa65c;
+  --fx-cta-hover: #ffbd85;
+  --fx-cta-ink: #2a1730;
+  --fx-page: #f6f0fb;
+  --fx-panel: #ffffff;
+  --fx-panel-2: #fbf8fe;
+  --fx-ink-2: #4d3a66;
+  --fx-ink: #2a1a3d;
+  --fx-muted: #66537d;
+  --fx-line: #e5d8f2;
+  --fx-line-2: #cfb9e6;
+  --fx-accent: #7b45c0;
+  --fx-accent-2: #6335a3;
+  --fx-accent-shade: #45237a;
+  --fx-accent-soft: #f1e8fb;
+  --fx-accent-line: #c9aeea;
+  --fx-shadow: rgba(42, 26, 61, .32);
+  --fx-band-bg:
+    radial-gradient(70% 120% at 50% -30%, rgba(255, 255, 255, .8), transparent 62%),
+    linear-gradient(180deg, #efe4fb 0%, #e4d4f6 100%);
+  --fx-band-line: #d6c2ee;
+  --fx-band-sub: #5b4874;
+  --fx-foot: #1e1133;
+  --fx-foot-art:
+    radial-gradient(55% 90% at 0% 0%, rgba(196, 163, 242, .12), transparent 70%),
+    radial-gradient(45% 80% at 100% 100%, rgba(255, 157, 79, .14), transparent 72%);
+  --fx-foot-text: #eee4fa;
+  --fx-foot-muted: #b6a5cf;
+  --fx-foot-head: #ffad69;
+  --fx-foot-link: #ddd0ee;
+  --fx-mark: #ffa65c;
+  --fx-mark-2: #c9a0f2;
+  --fx-mark-shadow: #6335a3;
+  --fx-cap: url("/assets/seasonal/halloween/drip-cap.svg");
+  --fx-button-cap-top: -1px;
+  --fx-button-cap-height: 9px;
+  --fx-preview-cap-top: -2px;
+  --fx-panel-cap-top: -1px;
+  --fx-ground: url("/assets/seasonal/halloween/ground.svg");
+  --fx-prop-left: url("/assets/seasonal/halloween/tomb.svg");
+  --fx-prop-right: url("/assets/seasonal/halloween/pumpkins.svg");
+  --fx-letter-accent: url("/assets/seasonal/halloween/drip-letter.svg");
+}
+
+html[data-season="halloween"] body.page-home .hero h1 .gradient-text::after {
+  content: "";
+  position: absolute;
+  top: 84%;
+  right: .2em;
+  width: .17em;
+  height: .36em;
+  background: url("/assets/seasonal/halloween/spider.svg") center top / 100% 100% no-repeat;
+  transform-origin: 50% 0;
+  animation: fx-spider 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+html[data-season="halloween"] .brand-icon-seasonal-wrap {
+  filter: drop-shadow(0 3px 7px rgba(163, 100, 202, .3));
+}
+
+@keyframes fx-spider {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(.06em) rotate(3deg); }
+  70% { transform: translateY(-.02em) rotate(-2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="halloween"] body.page-home .hero h1 .gradient-text::after {
+    animation: none;
+  }
+}

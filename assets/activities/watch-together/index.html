@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch Together</title>
+    <link rel="stylesheet" href="_shared/base.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="people" id="people"></header>
+    <div class="layout" id="layout">
+      <main class="stage">
+        <div class="screen" id="screen">
+          <div class="player" id="player-host"></div>
+          <div class="shield" id="shield"></div>
+          <div class="empty" id="empty"></div>
+          <button type="button" class="unmute hidden" id="unblock"></button>
+        </div>
+        <div class="controls" id="controls"></div>
+      </main>
+      <aside class="side" id="side"></aside>
+    </div>
+    <div class="notice" id="notice" role="status" hidden></div>
+    <script src="_shared/room.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

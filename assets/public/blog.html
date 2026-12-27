@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Every update to Dawgcord, newest first. The apps update themselves, so you’re usually on the latest one already." />
+  <title>What’s new — __INSTANCE_NAME__</title>
+  <link rel="icon" href="/favicon.svg" />
+  
+  <link rel="stylesheet" href="/assets/site-shell.css?v=20261101-build-24" />
+  <link rel="stylesheet" href="/assets/site-footer.css?v=20261031-build-16" />
+
+  <style id="dawgcord-updates-round8">
+@font-face{font-family:"gg sans";font-weight:400;font-display:swap;src:url(/assets/66d715454104d24e.woff2) format("woff2")}
+@font-face{font-family:"gg sans";font-weight:500;font-display:swap;src:url(/assets/b272b33815319bae.woff2) format("woff2")}
+@font-face{font-family:"gg sans";font-weight:600;font-display:swap;src:url(/assets/2df2c3ff74408972.woff2) format("woff2")}
+@font-face{font-family:"gg sans";font-weight:800;font-display:swap;src:url(/assets/b2fdbe507d6ce9ef.woff2) format("woff2")}
+:root{color-scheme:dark;font-family:"gg sans","Noto Sans","Helvetica Neue",Helvetica,Arial,sans-serif;--night:#101112;--panel:#17191d;--raised:#20242c;--line:rgba(245,245,245,.10);--ink:#f4f4f5;--muted:#b8c2cf;--quiet:#8793a3;--blue:#4a8bef;--blue-deep:#2463d9;--blue-soft:rgba(57,135,255,.14)}
+*,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;scroll-padding-top:90px}body.page-updates{display:flex;min-height:100vh;flex-direction:column;margin:0;overflow-x:clip;background:var(--night);color:var(--ink);font-size:16px;line-height:1.6}a{color:inherit;text-decoration:none;text-underline-offset:4px}button,input{font:inherit}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #9bc4ff;outline-offset:3px}.wrap{width:min(1100px,calc(100% - 44px));margin-inline:auto}
+.page-updates .site-header,.page-updates .site-header.shared-subpage-header{position:relative!important;z-index:30!important;width:100%;min-height:70px;background:var(--blue)!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}.page-updates .site-header .header-inner{width:min(1100px,calc(100% - 44px))!important;min-height:70px!important;margin-inline:auto!important;padding:0!important}.page-updates .site-header .brand,.page-updates .site-header .brand-name{color:#10243b!important}.page-updates .site-header .brand-icon{filter:none!important}.page-updates .site-header .header-actions{margin-left:auto!important}
+.page-hero{position:relative;isolation:isolate;overflow:hidden;padding:54px 0 62px;background:var(--blue);color:#10243b}.page-hero::after{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(ellipse at 86% 8%,rgba(255,255,255,.16),transparent 42%),radial-gradient(rgba(16,36,59,.08) 1px,transparent 1.3px) 0 0/18px 18px;pointer-events:none}.page-hero .wrap{position:relative}.kicker{display:flex;align-items:center;gap:9px;margin:0 0 15px;color:#173956;font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}.kicker i{width:8px;height:8px;border-radius:50%;background:#173956;box-shadow:0 0 0 4px rgba(16,36,59,.10)}.page-hero h1{max-width:900px;margin:0;color:#10243b;font-size:clamp(42px,6.8vw,76px);font-weight:800;line-height:1.02;letter-spacing:-.06em;text-wrap:balance}.page-hero h1 mark{display:inline-block;margin:.03em .02em .07em;padding:.02em .14em .08em;border-radius:.17em;background:#2463d9;color:#fff;box-shadow:0 4px 0 rgba(16,36,59,.16);transform:rotate(-1deg)}.page-hero p.lead{max-width:640px;margin:17px 0 25px;color:#173956;font-size:18px;line-height:1.6;text-wrap:pretty}.feed-tools{display:flex;align-items:center;gap:12px;max-width:620px}.searchbox{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:46px;padding:0 14px;border:1px solid rgba(16,36,59,.18);border-radius:14px;background:rgba(255,255,255,.22);color:#10243b}.searchbox svg{width:18px;height:18px;flex:none;color:#173956}.searchbox input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#10243b;font-size:14px}.searchbox input::placeholder{color:#294e76}.filter-note{color:#173956;font-size:12px;font-weight:700;white-space:nowrap}
+.feed{flex:1;width:min(1080px,calc(100% - 44px));padding:52px 0 88px}.feed-top{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 22px}.feed-top h2{margin:0;color:#f4f4f5;font-size:24px;letter-spacing:-.035em}.feed-top p{margin:5px 0 0;color:var(--quiet);font-size:14px}.changelog-layout{display:grid;grid-template-columns:190px minmax(0,1fr);align-items:start;gap:28px}.date-toc{position:sticky;top:24px;display:flex;flex-direction:column;gap:3px;padding-top:14px}.date-toc-title{margin:0 0 8px 10px;color:#8793a3;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.date-toc a{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:11px;color:#b8c2cf;font-size:13px;font-weight:650;line-height:1.3;text-decoration:none;transition:background .16s,color .16s}.date-toc a span{min-width:56px;color:#9bc4ff;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}.date-toc a:hover,.date-toc a[aria-current="true"]{background:#17191d;color:#f4f4f5;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}.changelog-sheet{min-width:0;padding:8px 30px;border:1px solid rgba(255,255,255,.08);border-radius:27px;background:#17191d;box-shadow:0 18px 45px rgba(0,0,0,.16)}.date-section{padding:25px 0 27px;scroll-margin-top:28px}.date-section+.date-section{border-top:1px solid rgba(255,255,255,.10)}.date-heading{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 17px}.date-badge{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:11px;background:#202a38;color:#b8d4ff;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}.date-heading time{color:#8793a3;font-size:13px;font-weight:600}.latest-label{display:inline-flex;align-items:center;min-height:25px;padding:0 9px;border-radius:8px;background:#3987ff;color:#fff;font-size:11px;font-weight:800}.update-entry{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:start;gap:13px;padding:16px 0}.update-entry+.update-entry{border-top:1px solid rgba(255,255,255,.055)}.update-index{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:#10161f;color:#9bc4ff;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}.update-copy{min-width:0}.post-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 7px;color:#8793a3;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.post-label{padding:3px 7px;border-radius:6px;background:rgba(57,135,255,.12);color:#9bc4ff}.update-entry h3{margin:0 0 7px;font-size:19px;font-weight:800;line-height:1.25;letter-spacing:-.025em}.update-entry h3 a:hover{color:#9bc4ff}.update-entry .subtitle{max-width:70ch;margin:0 0 11px;color:#b8c2cf;font-size:14px;line-height:1.6}.read-link{display:inline-flex;align-items:center;gap:7px;color:#9bc4ff;font-size:12px;font-weight:800}.read-link svg{width:15px;height:15px;transition:transform .16s}.read-link:hover svg{transform:translateX(3px)}.update-thumb{width:112px;height:72px;border-radius:11px;object-fit:cover;border:1px solid rgba(255,255,255,.10)}.status{grid-column:1/-1;display:flex;align-items:center;gap:15px;min-height:130px;padding:26px;border:1px solid rgba(255,255,255,.08);border-radius:17px;background:#17191d}.status-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:13px;background:rgba(57,135,255,.14);color:#9bc4ff;font-size:19px}.status h3{margin:0 0 4px;font-size:17px}.status p{margin:0;color:#b8c2cf;font-size:14px}
+.article-page{width:min(820px,100%);margin:0 auto}.back-link{display:inline-flex;align-items:center;gap:8px;margin:0 0 26px;color:#9bc4ff;font-size:13px;font-weight:800}.back-link:hover{color:#fff}.article-content{padding:28px 34px 38px;border:1px solid rgba(255,255,255,.09);border-radius:28px;background:#17191d}.article-content .article-meta{margin:0 0 14px;color:#9bc4ff;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.article-content h1{margin:0;color:#f4f4f5;font-size:clamp(34px,5.5vw,60px);line-height:1.04;letter-spacing:-.05em;text-wrap:balance}.article-content .article-subtitle{max-width:720px;margin:17px 0 22px;color:#b8c2cf;font-size:18px;line-height:1.6}.article-banner{display:block;width:100%;max-height:430px;margin:8px 0 28px;border:1px solid rgba(255,255,255,.08);border-radius:16px;object-fit:cover}.article-body{max-width:740px;color:#d1d8e2;font-size:16px;line-height:1.85;overflow-wrap:anywhere}.article-body h2{margin:36px 0 12px;color:#fff;font-size:27px;line-height:1.2;letter-spacing:-.03em}.article-body h3{margin:27px 0 9px;color:#fff;font-size:20px}.article-body p{margin:0 0 18px}.article-body ul{margin:0 0 22px;padding-left:23px}.article-body li{margin:6px 0}.article-body a{color:#9bc4ff;text-decoration:underline}.article-body blockquote{margin:20px 0;padding:7px 0 7px 18px;border-left:3px solid #3987ff;color:#b8c2cf}.article-body code{padding:2px 6px;border-radius:5px;background:#20242c;color:#d9e7fb;font-size:.9em}.article-body hr{margin:27px 0;border:0;border-top:1px solid var(--line)}.social-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}.social-links a{padding:8px 12px;border:1px solid rgba(120,170,255,.15);border-radius:10px;background:#20242c;color:#9bc4ff;font-size:12px;font-weight:700}.article-mode{padding-top:48px}.site-footer{margin-top:auto}
+@media(max-width:900px){.changelog-layout{grid-template-columns:1fr}.date-toc{position:static;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;padding:0 0 8px}.date-toc-title{width:100%;margin-left:0}.date-toc a{padding:7px 9px}.changelog-sheet{padding:6px 23px}}
+@media(max-width:640px){.wrap,.feed{width:calc(100% - 28px)}.page-hero{padding:40px 0 46px}.page-hero h1{font-size:clamp(37px,10.6vw,52px);line-height:1.05}.page-hero p.lead{font-size:16px}.feed{padding:34px 0 58px}.feed-top{align-items:flex-start;flex-direction:column}.changelog-sheet{padding:3px 16px;border-radius:21px}.date-section{padding:20px 0 22px}.update-entry{grid-template-columns:28px minmax(0,1fr);gap:10px}.update-index{width:27px;height:27px}.update-thumb{grid-column:2;width:min(100%,260px);height:auto;aspect-ratio:16/9}.update-entry h3{font-size:18px}.article-content{padding:24px 19px 28px;border-radius:21px}.article-content .article-subtitle{font-size:16px}.article-mode{padding-top:28px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.date-toc a,.read-link svg{transition:none}.read-link:hover svg{transform:none}}
+</style>
+
+  
+    <meta name="theme-color" content="#4a8bef" />
+    <link rel="canonical" href="https://dawgcord.lol/updates" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="__INSTANCE_NAME__" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="What’s new — __INSTANCE_NAME__" />
+    <meta property="og:description" content="Every update to Dawgcord, newest first. The apps update themselves, so you’re usually on the latest one already." />
+    <meta property="og:url" content="https://dawgcord.lol/updates" />
+    <meta property="og:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1672" />
+    <meta property="og:image:height" content="941" />
+    <meta property="og:image:alt" content="A preview of the Dawgcord app" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="What’s new — __INSTANCE_NAME__" />
+    <meta name="twitter:description" content="Every update to Dawgcord, newest first. The apps update themselves, so you’re usually on the latest one already." />
+    <meta name="twitter:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta name="twitter:image:alt" content="A preview of the Dawgcord app" />
+    <link rel="stylesheet" href="/assets/site-masthead.css?v=20261101-m5" />
+  </head>
+<body class="page-updates">
+<header class="site-header shared-subpage-header" data-shell-header>
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+<div class="header-actions"><div class="site-auth-actions nav-auth-duo" data-site-auth-actions>
+        <a class="button button-secondary" href="/login" data-auth-link>Log in</a>
+        <a class="button button-primary" href="/download/" data-header-download>Download</a>
+      </div></div>
+  </div>
+</header>
+  <section class="mast-hero" aria-labelledby="updates-title">
+      <div class="wrap">
+        <h1 id="updates-title">What's <span class="gradient-text">new</span></h1>
+        <p class="lead">Every update to Dawgcord, newest first. The apps update themselves, so you're usually on the latest one already.</p>
+      </div>
+    </section>
+    <main class="wrap feed" id="main"><div class="feed-top"><div><h2 data-i18n="latest">Latest updates</h2><p data-i18n="latestDescription">The latest news and releases, straight from our What's New editor.</p></div></div><div id="post-list" aria-live="polite"><div class="status"><span class="status-icon">✦</span><div><h3 data-i18n="loadingTitle">Gathering the latest stories</h3><p data-i18n="loadingBody">Just a moment while the feed loads.</p></div></div></div></main>
+    <footer class="site-footer">
+      <div class="footer-card">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <a class="footer-brand-link" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+            <p data-i18n="footerBlurb">A little corner of the internet for your people, made for the conversations that make a day better.</p>
+            <div class="footer-cta">
+              <a class="fpill" href="/download/" data-i18n="navDownload">Download</a>
+            </div>
+            <!-- Footer language selector is intentionally commented out; keep the locale choices and translation data intact.
+<div class="footer-language" data-language-picker>
+              <span class="footer-label" data-i18n="footerLanguage">Language</span>
+              <select id="blog-language" class="language-select-native" aria-label="Website language" tabindex="-1" aria-hidden="true">
+                <option value="en">English</option><option value="hu">Magyar</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
+              </select>
+            </div>
+-->
+            <div class="footer-social">
+              <div class="social-links" aria-label="Dawgcord social links">
+                <a href="https://x.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3L12 13.9 4.9 22H1.8l7.3-8.4L.8 2h6.5l4.4 7.4L18.9 2Zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20Z"/></svg><span>X</span></a>
+                <a href="https://instagram.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r=".8" fill="currentColor" stroke="none"/></svg><span>Instagram</span></a>
+                <a href="https://youtube.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on YouTube"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.6 15.6V8.4l6.2 3.6-6.2 3.6Z"/></svg><span>YouTube</span></a>
+                <a href="https://tiktok.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on TikTok"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.6 6.4a5.8 5.8 0 0 1-3.5-4.6h-4.2v13.5a3.1 3.1 0 1 1-3.1-3.1 3.3 3.3 0 0 1 1 .2V8.1a7.3 7.3 0 1 0 6.3 7.2V8.5a9.9 9.9 0 0 0 5.4 1.6V5.9c-.7.1-1.3.1-1.9.5Z"/></svg><span>TikTok</span></a>
+              </div>
+            </div>
+          </div>
+          <div class="footer-col">
+            <h3 data-i18n="footerExplore">Explore</h3>
+            <a href="/" data-i18n="navHome">Home</a>
+            <a href="#features" data-i18n="navFeatures">Features</a>
+            <a href="/download/" data-i18n="navDownload">Download</a>
+            <a href="/updates" data-i18n="navUpdates">Updates</a>
+            <a href="/status/" title="View live service status, uptime and incidents" data-i18n="navStatus">Status</a>
+          </div>
+          <div class="footer-col">
+            <h3 data-i18n="footerResources">Resources</h3>
+            <a href="https://docs.dawgcord.lol/" title="Open Dawgcord documentation" data-i18n="footerDocs">Documentation</a>
+            <a href="/developers" data-i18n="footerDevelopers">Developer Portal</a>
+            <a href="/help">Help Centre</a>
+            <a href="/licenses">Open source</a>
+            <a href="/careers">Careers</a>
+            <a href="mailto:support@dawgcord.lol" data-i18n="footerSupport">Contact support</a>
+          </div>
+          <div class="footer-col">
+            <h3 data-i18n="footerSafety">Safety</h3>
+            <a href="/guidelines" data-i18n="footerGuidelines">Community Guidelines</a>
+            <a href="/report" data-i18n="footerReport">Report a user</a>
+            <a href="/terms" data-i18n="footerTerms">Terms of Service</a>
+            <a href="/privacy" data-i18n="footerPrivacy">Privacy Policy</a>
+            <a href="/third-parties" data-i18n="footerThirdParties">Third-party services</a>
+          </div>
+        </div>
+        <div class="footer-wordmark" aria-hidden="true">__INSTANCE_NAME__</div>
+        <div class="footer-bottom">
+          <span>© <span id="year"></span> __INSTANCE_NAME__</span>
+          <span>Powered by <a class="powered-link" href="https://github.com/meowcorded/meowcord" target="_blank" rel="noopener noreferrer">Meowcord</a></span>
+        </div>
+      </div>
+    </footer>
+  <script src="/assets/language-dropdown.js"></script>
+  <script src="/assets/site-shell.js?v=20261031-build-15"></script>
+<script src="/assets/blog.js?v=11"></script>
+    <script src="/assets/footer-wordmark.js?v=20261101-w1" defer></script>
+</body>
+</html>

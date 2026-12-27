@@ -1,0 +1,110 @@
+{
+  "site": {
+    "name": "Dawgcord Docs",
+    "app": "https://dawgcord.lol/",
+    "contact": "support@dawgcord.lol"
+  },
+  "sections": [
+    {
+      "id": "install",
+      "title": "Get Dawgcord",
+      "description": "Install the apps on your computer or phone, step by step.",
+      "docs": [
+        {
+          "slug": "download",
+          "title": "Download Dawgcord",
+          "description": "Which app to pick for your device, and how updates work.",
+          "file": "install/download.md",
+          "updated": "2026-10-26",
+          "icon": "download"
+        },
+        {
+          "slug": "windows",
+          "title": "Install on Windows",
+          "description": "The installer, the SmartScreen warning, microphone settings and the tray.",
+          "file": "install/windows.md",
+          "updated": "2026-10-21",
+          "icon": "windows"
+        },
+        {
+          "slug": "macos",
+          "title": "Install on Mac",
+          "description": "Drag to Applications, open it the first time, allow the microphone and screen sharing.",
+          "file": "install/macos.md",
+          "updated": "2026-10-26",
+          "icon": "macos"
+        },
+        {
+          "slug": "linux",
+          "title": "Install on Linux",
+          "description": "The .deb package, Flatpak, AppImage or archive, and screen sharing on Wayland.",
+          "file": "install/linux.md",
+          "updated": "2026-10-21",
+          "icon": "linux"
+        },
+        {
+          "slug": "android",
+          "title": "Install on Android",
+          "description": "Install the APK from Dawgcord's Website, notifications and updates.",
+          "file": "install/android.md",
+          "updated": "2026-10-26",
+          "icon": "android"
+        },
+        {
+          "slug": "ios",
+          "title": "Install on iOS",
+          "description": "Install Dawgcord on your iPhone or iPad, notifications and updates.",
+          "file": "install/ios.md",
+          "updated": "2026-10-26",
+          "icon": "ios"
+        }
+      ]
+    },
+    {
+      "id": "guides",
+      "title": "Guides",
+      "description": "How things work on Dawgcord.",
+      "docs": [
+        {
+          "slug": "encryption",
+          "title": "Encryption and your messages",
+          "description": "What is end-to-end encrypted, who can read what, and how recovery works.",
+          "file": "guides/encryption.md",
+          "updated": "2026-10-13",
+          "icon": "encryption"
+        }
+      ]
+    },
+    {
+      "id": "developers",
+      "title": "Developers",
+      "description": "Build bots and integrations with Dawgcord’s API, one step at a time.",
+      "docs": [
+        {
+          "slug": "",
+          "title": "Developer overview",
+          "description": "API basics, application setup, credentials and links to the guides.",
+          "file": "developers/getting-started.md",
+          "updated": "2026-10-29",
+          "icon": "developers"
+        },
+        {
+          "slug": "bots",
+          "title": "Build your first bot",
+          "description": "Create a bot, call the REST API, send a message and debug common errors.",
+          "file": "developers/bots.md",
+          "updated": "2026-10-29",
+          "icon": "bot"
+        },
+        {
+          "slug": "oauth2",
+          "title": "OAuth2 and integrations",
+          "description": "Authorize users safely, choose scopes and configure redirect URLs.",
+          "file": "developers/oauth2.md",
+          "updated": "2026-10-29",
+          "icon": "oauth"
+        }
+      ]
+    }
+  ]
+}

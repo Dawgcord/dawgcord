@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>__TITLE__ — __INSTANCE_NAME__</title>
+    <meta name="description" content="__DESCRIPTION__" />
+    <meta name="theme-color" content="#4a8bef" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/assets/docs/docs.css?v=20261031-build-13" />
+    <link rel="stylesheet" href="/assets/site-shell.css?v=20261101-build-24" />
+    <link rel="stylesheet" href="/assets/site-footer.css?v=20261031-build-16" />
+    <style>
+.legal-main{flex:1 0 auto;width:min(1180px,100% - 32px);margin:0 auto;padding:48px 0 72px}
+.legal-sheet.prose{max-width:none}
+.legal-hero{padding:8px 0 28px}
+.legal-hero h1{margin:0;font-size:clamp(38px,6vw,68px);font-weight:800;line-height:1.02;letter-spacing:-.045em;text-wrap:balance}
+.legal-hero .lead{max-width:62ch;margin:16px 0 0;color:var(--text2);font-size:clamp(16px,2vw,19px);line-height:1.6}
+.legal-hero .stamp{margin:14px 0 0;color:var(--muted);font-size:13.5px}
+.legal-tabs{display:inline-flex;flex-wrap:wrap;gap:3px;margin-top:22px;padding:4px;border-radius:22px;background:var(--sunken)}
+.legal-tabs a{display:inline-flex;align-items:center;height:36px;padding:0 15px;border-radius:7px;background:var(--window);color:var(--text2);font-size:14px;font-weight:600;text-decoration:none;transition:border-radius .4s cubic-bezier(.3,1.5,.55,1),background .15s}
+.legal-tabs a:first-child{border-radius:18px 7px 7px 18px}
+.legal-tabs a:last-child{border-radius:7px 18px 18px 7px}
+.legal-tabs a:hover{color:var(--text);border-radius:14px}
+.legal-tabs a.on{background:var(--accent);color:#10122a;border-radius:18px}
+.legal-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start;margin-top:12px}
+.legal-toc{position:sticky;top:96px;padding:6px 0}
+.legal-toc p{margin:0 0 10px;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.legal-toc ul{margin:0;padding:0;list-style:none}
+.legal-toc a{display:flex;gap:10px;padding:7px 10px;border-radius:10px;color:var(--text2);font-size:14px;font-weight:600;text-decoration:none}
+.legal-toc a span{color:var(--muted);font-variant-numeric:tabular-nums}
+.legal-toc a:hover,.legal-toc a.on{background:var(--accent-soft);color:var(--text)}
+.legal-sheet{padding:clamp(22px,4vw,44px);border-radius:28px;background:var(--window);box-shadow:inset 0 0 0 1px var(--divider)}
+.legal-sheet .doc-body{padding:0}
+.legal-sheet .doc-body>:first-child{margin-top:0}
+.legal-sheet h2{scroll-margin-top:96px}
+.legal-sheet .table-scroll{margin:0 0 1.1em;overflow-x:auto;border-radius:14px;box-shadow:inset 0 0 0 1px var(--divider)}
+.legal-ask{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;margin-top:28px;padding:26px 30px;border-radius:28px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px rgba(57,135,255,.28)}
+.legal-ask h2{margin:0;font-size:22px;letter-spacing:-.02em}
+.legal-ask p{margin:4px 0 0;color:var(--text2)}
+.legal-ask .btns{display:flex;gap:3px}
+.legal-ask .btns a{display:inline-flex;align-items:center;height:44px;padding:0 20px;border-radius:22px 8px 8px 22px;background:var(--accent);color:#10122a;font-weight:700;text-decoration:none}
+.legal-ask .btns a+a{border-radius:8px 22px 22px 8px;background:rgba(255,255,255,.1);color:var(--text)}
+.report-form{display:grid;gap:22px;max-width:720px}
+.report-form fieldset{margin:0;padding:0;border:0}
+.report-form .label{display:block;margin:0 0 8px;color:var(--text);font-size:14px;font-weight:700}
+.report-form .label em{color:var(--muted);font-style:normal;font-weight:500}
+.report-form .hint{margin:6px 0 0;color:var(--muted);font-size:13px}
+.report-form input[type=text],.report-form textarea{width:100%;padding:0 16px;border:0;border-radius:16px;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--divider);color:var(--text);font:inherit;outline:none;transition:box-shadow .15s}
+.report-form input[type=text]{height:50px}
+.report-form textarea{min-height:120px;padding:14px 16px;line-height:1.5;resize:vertical}
+.report-form input:focus-visible,.report-form textarea:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.report-form .prefix{display:flex;align-items:center;border-radius:16px;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--divider)}
+.report-form .prefix span{padding-left:16px;color:var(--muted);white-space:nowrap}
+.report-form .prefix input{box-shadow:none;background:transparent;padding-left:2px}
+.report-form .prefix:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+.reasons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.reason{position:relative;display:flex;align-items:center;gap:10px;min-height:50px;padding:0 16px;border-radius:16px;background:var(--sunken);box-shadow:inset 0 0 0 1px var(--divider);color:var(--text2);font-weight:600;cursor:pointer;transition:border-radius .4s cubic-bezier(.3,1.5,.55,1),background .15s}
+.reason:hover{border-radius:22px;color:var(--text)}
+.reason input{position:absolute;opacity:0;pointer-events:none}
+.reason::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--muted)}
+.reason:has(input:checked){background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent);color:var(--text)}
+.reason:has(input:checked)::before{background:radial-gradient(circle,var(--accent) 45%,transparent 50%);box-shadow:inset 0 0 0 2px var(--accent)}
+.reason:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.report-form .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.report-send{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:52px;padding:0 30px;border:0;border-radius:26px;background:var(--accent);color:#10122a;font:inherit;font-size:16px;font-weight:700;cursor:pointer;transition:border-radius .45s cubic-bezier(.3,1.5,.55,1),transform .35s cubic-bezier(.3,1.5,.55,1);justify-self:start}
+.report-send:hover{border-radius:16px}
+.report-send:active{transform:scale(.97)}
+.report-send:disabled{opacity:.55;cursor:default}
+.report-note{padding:14px 18px;border-radius:16px;font-size:14.5px}
+.report-note.err{background:rgba(255,98,98,.12);box-shadow:inset 0 0 0 1px rgba(255,98,98,.4);color:#ffc2c2}
+.report-done{display:grid;gap:10px;max-width:720px;padding:34px;border-radius:28px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px rgba(57,135,255,.28)}
+.report-done h2{margin:0;font-size:28px;letter-spacing:-.03em}
+.report-done p{margin:0;color:var(--text2);line-height:1.6}
+.report-done button{justify-self:start;margin-top:8px;height:44px;padding:0 20px;border:0;border-radius:22px;background:rgba(255,255,255,.1);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+@media (max-width:900px){.legal-layout{grid-template-columns:1fr}.legal-toc{position:static}.reasons{grid-template-columns:1fr}}
+@media print{.site-header,.site-footer,.legal-tabs,.legal-toc,.legal-ask{display:none!important}.legal-sheet{box-shadow:none;background:none;padding:0}}
+</style>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="__INSTANCE_NAME__" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="__TITLE__ — __INSTANCE_NAME__" />
+    <meta property="og:description" content="__DESCRIPTION__" />
+    <meta property="og:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1672" />
+    <meta property="og:image:height" content="941" />
+    <meta property="og:image:alt" content="A preview of the Dawgcord app" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="__TITLE__ — __INSTANCE_NAME__" />
+    <meta name="twitter:description" content="__DESCRIPTION__" />
+    <meta name="twitter:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta name="twitter:image:alt" content="A preview of the Dawgcord app" />
+      <link rel="stylesheet" href="/assets/site-masthead.css?v=20261101-m5" />
+  </head>
+  <body class="page-docs page-safety">
+    <a class="skip" href="#main">Skip to content</a>
+<header class="site-header docs-header shared-subpage-header" data-shell-header>
+      <div class="header-inner">
+        <a class="brand" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span class="brand-name">__INSTANCE_NAME__</span></a>
+<div class="header-actions docs-header-actions">
+          
+          <div class="site-auth-actions nav-auth-duo" data-site-auth-actions>
+            <a class="button button-secondary" href="/login" data-auth-link>Log in</a>
+            <a class="button button-primary" href="/download/" data-header-download>Download</a>
+          </div>
+        </div>
+      </div>
+</header>
+    <main id="main" class="legal-main" tabindex="-1">
+      <section class="legal-hero">
+        <h1>__TITLE_HTML__</h1>
+        <p class="lead">__DESCRIPTION__</p>
+        <p class="stamp">Effective __EFFECTIVE__ · Last updated __UPDATED__ · <button type="button" data-print style="all:unset;cursor:pointer;text-decoration:underline">Print or save as PDF</button></p>
+        <nav class="legal-tabs" aria-label="Safety and legal pages">__TABS__</nav>
+      </section>
+      <div class="legal-layout">
+        <nav class="legal-toc" id="legal-toc" aria-label="On this page" hidden><p>On this page</p></nav>
+        <article class="legal-sheet prose"><div class="doc-body" id="legal-body"></div></article>
+      </div>
+      <section class="legal-ask">
+        <div><h2>Questions?</h2><p>Write to <a href="mailto:support@dawgcord.lol">support@dawgcord.lol</a>. If something on the site needs a look, send a report.</p></div>
+        <div class="btns"><a href="mailto:support@dawgcord.lol">Contact support</a><a href="/report">Report a user</a></div>
+      </section>
+    </main>
+    <script type="application/json" id="legal-markdown">__MARKDOWN__</script>
+<footer class="site-footer">
+      <div class="footer-card">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <a class="footer-brand-link" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+            <p>A little corner of the internet for your people, made for the conversations that make a day better.</p>
+            <div class="footer-cta">
+              <a class="fpill" href="/download/">Download</a>
+            </div>
+            <div class="footer-social">
+              <div class="social-links" aria-label="Dawgcord social links">
+                <a href="https://x.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3L12 13.9 4.9 22H1.8l7.3-8.4L.8 2h6.5l4.4 7.4L18.9 2Zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20Z"/></svg><span>X</span></a>
+                <a href="https://instagram.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r=".8" fill="currentColor" stroke="none"/></svg><span>Instagram</span></a>
+                <a href="https://youtube.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on YouTube"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.6 15.6V8.4l6.2 3.6-6.2 3.6Z"/></svg><span>YouTube</span></a>
+                <a href="https://tiktok.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on TikTok"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.6 6.4a5.8 5.8 0 0 1-3.5-4.6h-4.2v13.5a3.1 3.1 0 1 1-3.1-3.1 3.3 3.3 0 0 1 1 .2V8.1a7.3 7.3 0 1 0 6.3 7.2V8.5a9.9 9.9 0 0 0 5.4 1.6V5.9c-.7.1-1.3.1-1.9.5Z"/></svg><span>TikTok</span></a>
+              </div>
+            </div>
+          </div>
+          <div class="footer-col">
+            <h3>Explore</h3>
+            <a href="/">Home</a>
+            <a href="#features">Features</a>
+            <a href="/download/">Download</a>
+            <a href="/updates">Updates</a>
+            <a href="/status/" title="View live service status, uptime and incidents">Status</a>
+          </div>
+          <div class="footer-col">
+            <h3>Resources</h3>
+            <a href="https://docs.dawgcord.lol/" title="Open Dawgcord documentation">Documentation</a>
+            <a href="/developers">Developer Portal</a>
+            <a href="/help">Help Centre</a>
+            <a href="/licenses">Open source</a>
+            <a href="/careers">Careers</a>
+            <a href="mailto:support@dawgcord.lol">Contact support</a>
+          </div>
+          <div class="footer-col">
+            <h3>Safety</h3>
+            <a href="/guidelines">Community Guidelines</a>
+            <a href="/report">Report a user</a>
+            <a href="/terms">Terms of Service</a>
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/third-parties">Third-party services</a>
+          </div>
+        </div>
+        <div class="footer-wordmark" aria-hidden="true">__INSTANCE_NAME__</div>
+        <div class="footer-bottom">
+          <span>© <span id="docs-year"></span> __INSTANCE_NAME__</span>
+          <span>Powered by <a class="powered-link" href="https://github.com/meowcorded/meowcord" target="_blank" rel="noopener noreferrer">Meowcord</a></span>
+        </div>
+      </div>
+    </footer>
+    <script src="/assets/site-shell.js?v=20261031-build-15"></script>
+<script src="/assets/docs/vendor/marked.js"></script>
+    <script src="/assets/legal-page.js?v=20261031-build-9"></script>
+    <script src="/assets/footer-wordmark.js?v=20261101-w1" defer></script>
+  </body>
+</html>

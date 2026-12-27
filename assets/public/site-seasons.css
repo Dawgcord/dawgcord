@@ -1,0 +1,180 @@
+/*
+ * Public website Summer theme. Christmas and Halloween use site-season-theme.css
+ * with site-christmas.css or site-halloween.css. The Discord-style chat client never loads it.
+ */
+
+html[data-season="summer"] {
+  color-scheme: dark;
+  --night: #101d24;
+  --deck: #172b32;
+  --raised: #213c40;
+  --line: rgba(214, 239, 219, .11);
+  --line-strong: rgba(214, 239, 219, .2);
+  --ink: #f6fbf3;
+  --mist: #bdd1c5;
+  --quiet: #8ea99c;
+  --blurple: #f3c66f;
+  --blurple-deep: #c78a46;
+  --blurple-soft: rgba(243, 198, 111, .15);
+  --blue: #f3d28b;
+  --blue-deep: #bd8c48;
+  --accent: #eebd66;
+  --accent-soft: rgba(238, 189, 102, .15);
+  --dw-blue: #eecb7d;
+  --dw-blue-deep: #b77f3d;
+  --dw-ink: #20362f;
+  --dw-ink-2: #36554a;
+}
+
+html[data-season="summer"] body.page-home .hero::before {
+  background:
+    radial-gradient(45% 45% at 78% 12%, rgba(250, 207, 122, .22), transparent 72%),
+    radial-gradient(42% 42% at 16% 36%, rgba(99, 195, 163, .18), transparent 74%),
+    linear-gradient(180deg, #1d3b40 0%, #101d24 78%);
+}
+
+html[data-season="summer"] body.page-home .hero::after {
+  background-image:
+    radial-gradient(circle at 35px 35px, rgba(255, 224, 151, .18) 1px, transparent 1.8px),
+    radial-gradient(circle at 100px 95px, rgba(159, 218, 184, .16) 1px, transparent 1.8px);
+  background-size: 150px 150px, 210px 210px;
+  opacity: .7;
+}
+
+html[data-season="summer"] body.page-home .hero h1 .gradient-text,
+html[data-season="summer"] body.page-home .section-title mark {
+  background: linear-gradient(105deg, #fff0b7 0%, #f2c66f 52%, #80d0b1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+html[data-season="summer"] body.page-home .button-primary,
+html[data-season="summer"] body.page-download .button-primary {
+  background: linear-gradient(180deg, #f7d991 0%, #e7ad55 100%);
+  color: #29372c;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 5px 18px rgba(205, 154, 74, .2);
+}
+
+html[data-season="summer"] body.page-updates .page-hero,
+html[data-season="summer"] body.page-download .mast-hero {
+  background:
+    radial-gradient(50% 80% at 84% 0%, rgba(255,255,255,.23), transparent 72%),
+    linear-gradient(135deg, #e9d096, #8ac6ad) !important;
+}
+
+html[data-season="summer"] body.page-docs,
+html[data-season="summer"] body.page-status,
+html[data-season="summer"] body.page-safety {
+  --accent: #eebd66;
+  --accent-soft: rgba(238, 189, 102, .15);
+}
+
+html[data-season="summer"] body[class] .site-footer .footer-card {
+  background:
+    radial-gradient(70% 85% at 90% 0%, rgba(115, 190, 157, .17), transparent 72%),
+    linear-gradient(145deg, #1d3939, #13272d) !important;
+  color: #f4f8ee !important;
+  box-shadow: inset 0 0 0 1px rgba(204, 229, 193, .16);
+}
+
+html[data-season="summer"] body[class] .site-footer .footer-brand-link,
+html[data-season="summer"] body[class] .site-header .brand > span:not(.brand-icon) {
+  color: #fff4d5 !important;
+}
+
+html[data-season="summer"] body[class] .site-footer .footer-col h3,
+html[data-season="summer"] body[class] .site-footer .footer-col a:hover {
+  color: #f1cc7b !important;
+}
+
+html[data-season="summer"] body[class] .site-footer :is(.footer-col a, .footer-bottom a, .footer-brand p, .footer-bottom) {
+  color: #d9e6d8 !important;
+}
+
+html[data-season="summer"] body[class] .site-footer :is(.footer-col a, .footer-bottom a) {
+  background-image: linear-gradient(#f1cc7b, #f1cc7b) !important;
+}
+
+html[data-season="summer"] body[class] .site-footer .fpill {
+  background: #f1cc7b !important;
+  color: #20362f !important;
+}
+
+html[data-season="summer"] body[class] .site-footer .fpill:is(:hover, :focus-visible) {
+  background: #f7dc9c !important;
+  color: #20362f !important;
+}
+
+html[data-season="summer"] body[class] .site-footer .social-links a {
+  background: rgba(255, 255, 255, .08) !important;
+  color: #e6efe2 !important;
+}
+
+html[data-season="summer"] body[class] .site-footer .social-links a:is(:hover, :focus-visible) {
+  background: #f1cc7b !important;
+  color: #20362f !important;
+}
+
+html[data-season="summer"] body[class] .site-footer .footer-wordmark {
+  background: linear-gradient(180deg, #fff2c8 0%, #f0c46e 54%, #81c6a9 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 5px 0 rgba(28, 69, 60, .65));
+}
+
+html[data-season="summer"] .brand-icon-seasonal-wrap {
+  filter: drop-shadow(0 3px 7px rgba(237, 190, 104, .2));
+}
+
+html[data-season="summer"] .brand-seasonal-decoration {
+  position: absolute;
+  top: -9px;
+  right: -8px;
+  z-index: 2;
+  width: 25px;
+  height: 25px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+html[data-season] .brand-icon-seasonal-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  vertical-align: middle;
+}
+
+html[data-season] .brand-icon-seasonal-wrap > .brand-icon {
+  display: block;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  object-fit: cover;
+}
+
+@media (max-width: 640px) {
+  html[data-season] .brand-icon-seasonal-wrap {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+  html[data-season] .brand-icon-seasonal-wrap > .brand-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+  html[data-season] .brand-seasonal-decoration {
+    top: -8px;
+    right: -7px;
+    width: 22px;
+    height: 22px;
+  }
+}

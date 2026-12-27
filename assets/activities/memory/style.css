@@ -1,0 +1,110 @@
+.memory {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 20px;
+  background: var(--surface);
+  border-left: 4px solid var(--pc);
+}
+
+.mp.active {
+  box-shadow: 0 0 0 2px var(--pc);
+}
+
+.banner.mine {
+  background: var(--accent);
+  border-radius: 10px;
+}
+
+.mgrid-wrap {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.mgrid {
+  display: grid;
+  gap: 8px;
+  height: 100%;
+  aspect-ratio: var(--cols) / var(--rows);
+  max-width: 100%;
+}
+
+.mcard {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  perspective: 600px;
+  cursor: pointer;
+  min-height: 0;
+}
+
+.mcard:disabled {
+  cursor: default;
+}
+
+.mcard .inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 300ms;
+  transform-style: preserve-3d;
+}
+
+.mcard.up .inner {
+  transform: rotateY(180deg);
+}
+
+.mcard .front,
+.mcard .back {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  backface-visibility: hidden;
+  font-size: min(6vh, 6vw);
+}
+
+.mcard .back {
+  background: linear-gradient(135deg, #5865f2, #3c45a5);
+  color: rgb(255 255 255 / 60%);
+  font-weight: 900;
+  box-shadow: var(--shadow);
+}
+
+.mcard .front {
+  background: #f2f3f5;
+  transform: rotateY(180deg);
+}
+
+.mcard.done .front {
+  background: color-mix(in srgb, var(--pc) 30%, #fff);
+  box-shadow: inset 0 0 0 3px var(--pc);
+}
+
+@media (hover: hover) {
+  .mcard:not(:disabled):hover .back {
+    filter: brightness(1.2);
+  }
+}

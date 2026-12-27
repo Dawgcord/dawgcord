@@ -1,0 +1,348 @@
+/* What's New modal — use the current Discord design-system tokens so this
+   surface follows Dawgcord's active theme (including Onyx) instead of the
+   legacy blue/grey Discord palette. */
+.mc-whats-new-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgb(0 0 0 / 72%);
+    backdrop-filter: blur(2px);
+    color: var(--text-default, #dbdee1);
+    font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif);
+    -webkit-font-smoothing: antialiased;
+}
+
+.mc-whats-new-dialog {
+    width: min(600px, 100%);
+    max-height: min(88vh, 900px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle, rgb(255 255 255 / 6%));
+    border-radius: 8px;
+    background: var(--background-surface-high, var(--background-base-low, #232428));
+    color: var(--text-default, #dbdee1);
+    box-shadow:
+        0 0 0 1px rgb(0 0 0 / 8%),
+        0 8px 24px rgb(0 0 0 / 24%),
+        0 24px 64px rgb(0 0 0 / 32%);
+    outline: none;
+}
+
+.mc-whats-new-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 24px 24px 18px;
+    background: var(--background-surface-high, var(--background-base-low, #232428));
+}
+
+.mc-whats-new-heading {
+    min-width: 0;
+}
+
+.mc-whats-new-heading h1 {
+    margin: 0;
+    color: var(--text-strong, #f2f3f5);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+}
+
+.mc-whats-new-heading p {
+    margin: 8px 0 0;
+    color: var(--text-subtle, #b5bac1);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.mc-whats-new-date {
+    display: block;
+    margin-top: 8px;
+    color: var(--text-subtle, #b5bac1);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+.mc-whats-new-close {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: -4px -6px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--interactive-icon-default, var(--text-subtle, #b5bac1));
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.mc-whats-new-close svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.mc-whats-new-close:hover {
+    background: var(--background-mod-subtle, rgb(255 255 255 / 7%));
+    color: var(--text-strong, #f2f3f5);
+}
+
+.mc-whats-new-close:focus-visible,
+.mc-whats-new-socials a:focus-visible {
+    outline: 2px solid var(--focus-primary, var(--brand-500, #5865f2));
+    outline-offset: 2px;
+}
+
+.mc-whats-new-content {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px 24px 24px;
+    border-top: 1px solid var(--border-subtle, rgb(255 255 255 / 6%));
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thin-thumb, rgb(255 255 255 / 22%)) var(--scrollbar-thin-track, transparent);
+}
+
+/* Chromium/Electron scrollbar, styled like the current Discord thin scroller. */
+.mc-whats-new-content::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.mc-whats-new-content::-webkit-scrollbar-track {
+    background: var(--scrollbar-thin-track, transparent);
+    border-radius: 999px;
+}
+
+.mc-whats-new-content::-webkit-scrollbar-thumb {
+    min-height: 40px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--scrollbar-thin-thumb, rgb(255 255 255 / 22%));
+    background-clip: padding-box;
+}
+
+.mc-whats-new-content::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thin-thumb, rgb(255 255 255 / 34%));
+    background-clip: padding-box;
+}
+
+.mc-whats-new-content::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+.mc-whats-new-banner {
+    display: block;
+    width: min(432px, 100%);
+    max-height: 240px;
+    aspect-ratio: 9 / 5;
+    margin: 0 0 22px;
+    border-radius: 6px;
+    background: var(--background-base-lowest, #111214);
+    object-fit: cover;
+}
+
+.mc-whats-new-post-title {
+    margin: 0 0 16px;
+    color: var(--text-strong, #f2f3f5);
+    font-size: 20px;
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+}
+
+.mc-whats-new-copy {
+    color: var(--text-default, #dbdee1);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.mc-whats-new-copy p {
+    margin: 0 0 14px;
+}
+
+.mc-whats-new-copy strong {
+    color: var(--text-strong, #f2f3f5);
+    font-weight: 650;
+}
+
+.mc-whats-new-copy h2,
+.mc-whats-new-copy h3,
+.mc-whats-new-copy h4 {
+    margin: 24px 0 10px;
+    color: var(--text-strong, #f2f3f5);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.mc-whats-new-copy h2 {
+    font-size: 18px;
+    letter-spacing: 0.015em;
+}
+
+.mc-whats-new-copy h3 {
+    font-size: 17px;
+}
+
+.mc-whats-new-copy h4 {
+    font-size: 16px;
+}
+
+.mc-whats-new-copy h2:first-child,
+.mc-whats-new-copy h3:first-child,
+.mc-whats-new-copy h4:first-child {
+    margin-top: 0;
+}
+
+.mc-whats-new-copy ul {
+    margin: 0 0 16px;
+    padding-left: 24px;
+}
+
+.mc-whats-new-copy li {
+    margin: 4px 0;
+    padding-left: 2px;
+}
+
+.mc-whats-new-copy a {
+    color: var(--text-link, var(--text-link-low-saturation, #00a8fc));
+    text-decoration: none;
+    text-underline-offset: 2px;
+}
+
+.mc-whats-new-copy a:hover {
+    text-decoration: underline;
+}
+
+.mc-whats-new-copy code {
+    padding: 1px 4px;
+    border: 1px solid var(--border-subtle, rgb(255 255 255 / 6%));
+    border-radius: 4px;
+    background: var(--background-base-lowest, #111214);
+    color: var(--text-default, #dbdee1);
+    font-family: var(--font-code, ui-monospace, SFMono-Regular, Consolas, monospace);
+    font-size: 0.9em;
+}
+
+.mc-whats-new-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 14px 24px;
+    border-top: 1px solid var(--border-subtle, rgb(255 255 255 / 6%));
+    background: var(--background-surface-high, var(--background-base-low, #232428));
+}
+
+.mc-whats-new-socials {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.mc-whats-new-socials a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    min-height: 24px;
+    color: var(--interactive-icon-default, var(--text-subtle, #b5bac1));
+    text-decoration: none;
+    transition: color 120ms ease;
+}
+
+.mc-whats-new-socials a:hover {
+    color: var(--text-strong, #f2f3f5);
+}
+
+.mc-whats-new-social-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    color: currentColor;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.mc-whats-new-social-icon svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+}
+
+.mc-whats-new-social-icon svg[stroke-based="true"] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.mc-whats-new-follow {
+    color: var(--text-subtle, #b5bac1);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+@media (hover: hover) {
+    .mc-whats-new-content::-webkit-scrollbar-thumb {
+        transition: background-color 120ms ease;
+    }
+}
+
+@media (max-width: 560px) {
+    .mc-whats-new-overlay {
+        padding: 10px;
+    }
+
+    .mc-whats-new-dialog {
+        width: 100%;
+        max-height: 94dvh;
+        border-radius: 8px;
+    }
+
+    .mc-whats-new-header {
+        gap: 14px;
+        padding: 18px 18px 14px;
+    }
+
+    .mc-whats-new-heading h1 {
+        font-size: 22px;
+    }
+
+    .mc-whats-new-content {
+        padding: 16px 18px 20px;
+    }
+
+    .mc-whats-new-footer {
+        padding: 12px 18px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mc-whats-new-close,
+    .mc-whats-new-socials a {
+        transition: none;
+    }
+}

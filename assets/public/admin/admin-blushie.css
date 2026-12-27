@@ -1,0 +1,564 @@
+html[data-admin-design="blushie"] {
+  color-scheme: light;
+  --bg: #edf3fb;
+  --panel: #ffffff;
+  --panel-2: #f3f7fd;
+  --border: #d6e2f2;
+  --text: #1f2a4d;
+  --muted: #5d6482;
+  --accent: #2463d9;
+  --accent-text: #ffffff;
+  --danger: #d6363b;
+  --warn: #b97a06;
+  --ok: #1f8a52;
+  --info: #2463d9;
+  --radius: 16px;
+  --radius-lg: 22px;
+  --shadow: 0 30px 80px -24px rgba(31, 42, 77, 0.38);
+  --accent-soft: rgba(36, 99, 217, 0.1);
+  --accent-line: #a9c4ef;
+  --field: #f6f9fd;
+  --row-hover: #f6f9fd;
+  --scrim: rgba(20, 33, 79, 0.36);
+  --hero: #4a8bef;
+  --hero-deep: #2463d9;
+  --hero-ink: #10243b;
+  --ice: #a6dcff;
+  --ice-hover: #8fd0fb;
+  --seg: #e3ecf8;
+  --nav-width: 268px;
+  --spring: cubic-bezier(0.3, 1.5, 0.55, 1);
+}
+
+html[data-admin-design="blushie"],
+html[data-admin-design="blushie"] body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+html[data-admin-design="blushie"] body {
+  font-size: 14.5px;
+}
+
+html[data-admin-design="blushie"] h3 {
+  color: var(--hero-deep);
+  letter-spacing: 0.06em;
+  font-weight: 800;
+}
+
+html[data-admin-design="blushie"] a {
+  color: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .sidebar {
+  gap: 16px;
+  padding: 20px 14px 16px;
+  background: transparent;
+  border-right: 0;
+}
+
+html[data-admin-design="blushie"] .sidebar .brand {
+  padding: 6px 8px 8px;
+}
+
+html[data-admin-design="blushie"] .brand-icon {
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px #ffffff, 0 8px 18px -10px rgba(31, 42, 77, 0.5);
+}
+
+html[data-admin-design="blushie"] .nav-search input {
+  height: 42px;
+  border: 0;
+  border-radius: 21px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px var(--border);
+}
+
+html[data-admin-design="blushie"] .nav-search input:focus {
+  box-shadow: inset 0 0 0 2px var(--hero-deep), 0 0 0 4px var(--accent-soft);
+}
+
+html[data-admin-design="blushie"] .nav-group {
+  gap: 3px;
+}
+
+html[data-admin-design="blushie"] .nav-group + .nav-group {
+  margin-top: 18px;
+}
+
+html[data-admin-design="blushie"] .nav-label {
+  padding: 0 12px 8px;
+  color: var(--hero-deep);
+  opacity: 1;
+}
+
+html[data-admin-design="blushie"] nav a {
+  min-height: 40px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--seg);
+  color: var(--muted);
+  font-weight: 650;
+  transition: border-radius 0.5s var(--spring), padding 0.45s var(--spring), background 0.2s, color 0.2s;
+}
+
+html[data-admin-design="blushie"] .nav-group > a.first-visible {
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+}
+
+html[data-admin-design="blushie"] .nav-group > a.last-visible {
+  border-bottom-left-radius: 20px;
+  border-bottom-right-radius: 20px;
+}
+
+html[data-admin-design="blushie"] nav a:hover {
+  background: #d6e5f8;
+  color: var(--text);
+}
+
+html[data-admin-design="blushie"] nav a.active {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  border-radius: 20px;
+  background: var(--hero-deep);
+  color: #ffffff;
+  box-shadow: 0 10px 22px -12px rgba(36, 99, 217, 0.85);
+}
+
+html[data-admin-design="blushie"] nav a .nav-icon {
+  opacity: 1;
+  fill: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] nav a.active .nav-icon {
+  fill: #ffffff;
+}
+
+html[data-admin-design="blushie"] .nav-count {
+  background: var(--danger);
+}
+
+html[data-admin-design="blushie"] .sidebar-foot {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+html[data-admin-design="blushie"] .me {
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 4px;
+  border-radius: 24px;
+  background: var(--hero);
+  color: var(--hero-ink);
+  box-shadow: 0 16px 34px -20px rgba(31, 42, 77, 0.7);
+}
+
+html[data-admin-design="blushie"] .me .muted {
+  color: rgba(16, 36, 59, 0.72);
+}
+
+html[data-admin-design="blushie"] .me .avatar {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9);
+}
+
+html[data-admin-design="blushie"] .sidebar-foot .btn {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+
+html[data-admin-design="blushie"] .sidebar-foot .btn:hover {
+  background: #ffffff;
+  color: var(--text);
+}
+
+html[data-admin-design="blushie"] .design-switch-label {
+  color: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .design-switch-options {
+  border-radius: 999px;
+  background: var(--seg);
+  box-shadow: none;
+}
+
+html[data-admin-design="blushie"] .design-switch-options button {
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+html[data-admin-design="blushie"] .design-switch-options button.active {
+  background: #ffffff;
+  color: var(--hero-deep);
+  box-shadow: 0 4px 12px -6px rgba(31, 42, 77, 0.45);
+}
+
+html[data-admin-design="blushie"] .view {
+  margin: 14px 14px 14px 0;
+  padding: 32px clamp(18px, 3vw, 40px) 64px;
+  max-width: none;
+  border-radius: 28px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border), 0 24px 60px -40px rgba(31, 42, 77, 0.45);
+}
+
+html[data-admin-design="blushie"] .view > .page-head {
+  position: relative;
+  margin: -14px -14px 26px;
+  padding: 26px 28px 30px;
+  border: 0;
+  border-radius: 24px;
+  background: radial-gradient(60% 120% at 100% 0%, rgba(166, 220, 255, 0.55), transparent 60%), var(--hero);
+  color: var(--hero-ink);
+}
+
+html[data-admin-design="blushie"] .view > .page-head::after {
+  content: "";
+  position: absolute;
+  right: 24px;
+  bottom: -9px;
+  left: 24px;
+  height: 10px;
+  background: radial-gradient(circle at 10px 0, var(--hero) 9px, transparent 9.5px) 0 0 / 20px 10px repeat-x;
+}
+
+html[data-admin-design="blushie"] .view > .page-head h1 {
+  color: var(--hero-ink);
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.03em;
+}
+
+html[data-admin-design="blushie"] .view > .page-head .muted {
+  color: rgba(16, 36, 59, 0.78);
+}
+
+html[data-admin-design="blushie"] .view > .page-head .btn {
+  border: 0;
+  background: #ffffff;
+  color: var(--hero-ink);
+}
+
+html[data-admin-design="blushie"] .view > .page-head .btn.primary {
+  background: var(--ice);
+}
+
+html[data-admin-design="blushie"] .card {
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border), 0 18px 40px -32px rgba(31, 42, 77, 0.35);
+}
+
+html[data-admin-design="blushie"] .card .card {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+html[data-admin-design="blushie"] .stat {
+  border-radius: 24px;
+  transition: border-radius 0.5s var(--spring), transform 0.35s var(--spring), box-shadow 0.2s;
+}
+
+html[data-admin-design="blushie"] .stat.is-link:hover {
+  border-radius: 30px;
+  transform: translateY(-3px);
+  box-shadow: 0 0 0 1px var(--accent-line), 0 22px 40px -26px rgba(31, 42, 77, 0.45);
+}
+
+html[data-admin-design="blushie"] .stat-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: #e6effb;
+}
+
+html[data-admin-design="blushie"] .stat-icon svg {
+  fill: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .stat .value {
+  color: var(--text);
+}
+
+html[data-admin-design="blushie"] input,
+html[data-admin-design="blushie"] select,
+html[data-admin-design="blushie"] textarea {
+  border: 0;
+  border-radius: 14px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1.5px var(--border);
+  color: var(--text);
+}
+
+html[data-admin-design="blushie"] input:hover,
+html[data-admin-design="blushie"] select:hover,
+html[data-admin-design="blushie"] textarea:hover {
+  box-shadow: inset 0 0 0 1.5px var(--accent-line);
+}
+
+html[data-admin-design="blushie"] input:focus,
+html[data-admin-design="blushie"] select:focus,
+html[data-admin-design="blushie"] textarea:focus {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 2px var(--hero-deep), 0 0 0 4px var(--accent-soft);
+}
+
+html[data-admin-design="blushie"] input[type="checkbox"],
+html[data-admin-design="blushie"] input[type="radio"] {
+  box-shadow: none;
+}
+
+html[data-admin-design="blushie"] .btn {
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--border);
+  transition: border-radius 0.45s var(--spring), transform 0.3s var(--spring), background 0.15s, box-shadow 0.2s;
+}
+
+html[data-admin-design="blushie"] .btn:hover {
+  filter: none;
+  background: var(--panel-2);
+}
+
+html[data-admin-design="blushie"] .btn:active {
+  border-radius: 12px;
+  transform: scale(0.97);
+}
+
+html[data-admin-design="blushie"] .btn.small {
+  min-height: 32px;
+  padding: 5px 12px;
+}
+
+html[data-admin-design="blushie"] .btn.primary {
+  background: var(--hero-deep);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #163f8a;
+}
+
+html[data-admin-design="blushie"] .btn.primary:hover {
+  background: #2c6ff0;
+}
+
+html[data-admin-design="blushie"] .btn.primary:active {
+  box-shadow: 0 1px 0 #163f8a;
+  transform: translateY(3px);
+}
+
+html[data-admin-design="blushie"] .btn.danger {
+  background: var(--danger);
+  color: #ffffff;
+  box-shadow: 0 4px 0 #9e2226;
+}
+
+html[data-admin-design="blushie"] .btn.danger:active {
+  box-shadow: 0 1px 0 #9e2226;
+  transform: translateY(3px);
+}
+
+html[data-admin-design="blushie"] .btn.ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-admin-design="blushie"] .btn.ghost:hover {
+  background: var(--panel-2);
+}
+
+html[data-admin-design="blushie"] .table-wrap {
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+html[data-admin-design="blushie"] th {
+  background: var(--panel-2);
+  color: var(--hero-deep);
+  border-bottom-color: var(--border);
+}
+
+html[data-admin-design="blushie"] td {
+  border-bottom-color: #e6edf7;
+}
+
+html[data-admin-design="blushie"] .badge {
+  font-weight: 700;
+}
+
+html[data-admin-design="blushie"] .badge.accent {
+  background: #e3ecfb;
+  color: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .badge.ok {
+  background: #e3f5ea;
+  color: #1c7445;
+}
+
+html[data-admin-design="blushie"] .badge.warn {
+  background: #fff3d6;
+  color: #8a5c00;
+}
+
+html[data-admin-design="blushie"] .badge.danger {
+  background: #fde8e6;
+  color: #a3262a;
+}
+
+html[data-admin-design="blushie"] .badge.info {
+  background: #e3ecfb;
+  color: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .chip {
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+html[data-admin-design="blushie"] .list-item {
+  border-bottom-color: #e6edf7;
+}
+
+html[data-admin-design="blushie"] code,
+html[data-admin-design="blushie"] .mono {
+  color: #2c3c6b;
+}
+
+html[data-admin-design="blushie"] .drawer-panel {
+  border: 0;
+  border-radius: 28px 0 0 28px;
+  background: #ffffff;
+  box-shadow: -30px 0 80px -30px rgba(31, 42, 77, 0.5);
+}
+
+html[data-admin-design="blushie"] .drawer-head {
+  border-bottom-color: var(--border);
+}
+
+html[data-admin-design="blushie"] .toast {
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
+  color: #ffffff;
+  box-shadow: 0 18px 40px -20px rgba(31, 42, 77, 0.7);
+}
+
+html[data-admin-design="blushie"] .toast.ok::before {
+  background: var(--ice);
+}
+
+html[data-admin-design="blushie"] .toast.error {
+  background: var(--danger);
+}
+
+html[data-admin-design="blushie"] .empty {
+  border-color: var(--accent-line);
+  border-radius: 22px;
+  background: var(--panel-2);
+}
+
+html[data-admin-design="blushie"] .spinner-ring {
+  border-color: #dbe7f8;
+  border-top-color: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .state-icon,
+html[data-admin-design="blushie"] .confirm-icon {
+  border-radius: 18px;
+  background: #fde8e6;
+}
+
+html[data-admin-design="blushie"] .confirm-dialog {
+  border: 0;
+  border-radius: 30px;
+  background: #ffffff;
+  box-shadow: 0 30px 80px -20px rgba(31, 42, 77, 0.45), 0 0 0 1px var(--border);
+}
+
+html[data-admin-design="blushie"] .confirm-dialog:not(.is-danger) .confirm-icon {
+  background: #e3ecfb;
+  color: var(--hero-deep);
+}
+
+html[data-admin-design="blushie"] .confirm-dialog p {
+  color: var(--muted);
+}
+
+html[data-admin-design="blushie"] .login {
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(166, 220, 255, 0.6), transparent 70%),
+    linear-gradient(180deg, var(--hero) 0 38%, var(--bg) 38%);
+}
+
+html[data-admin-design="blushie"] .login-card {
+  border: 0;
+  border-radius: 30px;
+  box-shadow: 0 30px 70px -36px rgba(31, 42, 77, 0.6), 0 0 0 1px var(--border);
+}
+
+html[data-admin-design="blushie"] .login-card h1 {
+  color: var(--text);
+}
+
+html[data-admin-design="blushie"] .drawer-body img,
+html[data-admin-design="blushie"] .avatar {
+  outline-color: rgba(31, 42, 77, 0.08);
+}
+
+html[data-admin-design="blushie"] .report-attachments img {
+  outline-color: rgba(31, 42, 77, 0.08);
+}
+
+@media (max-width: 860px) {
+  html[data-admin-design="blushie"] .mobile-bar {
+    background: var(--hero);
+    border-bottom: 0;
+    color: var(--hero-ink);
+  }
+
+  html[data-admin-design="blushie"] .mobile-bar .muted {
+    color: rgba(16, 36, 59, 0.72);
+  }
+
+  html[data-admin-design="blushie"] .mobile-bar .icon-btn {
+    background: rgba(255, 255, 255, 0.35);
+    color: var(--hero-ink);
+  }
+
+  html[data-admin-design="blushie"] .sidebar {
+    border-right: 0;
+    border-radius: 0 28px 28px 0;
+    background: var(--bg);
+  }
+
+  html[data-admin-design="blushie"] .view {
+    margin: 10px;
+    padding: 20px 16px 56px;
+    border-radius: 24px;
+  }
+
+  html[data-admin-design="blushie"] .view > .page-head {
+    margin: -6px -6px 22px;
+    padding: 20px 18px 24px;
+  }
+
+  html[data-admin-design="blushie"] .drawer-panel {
+    border-radius: 28px 28px 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-admin-design="blushie"] nav a,
+  html[data-admin-design="blushie"] .btn,
+  html[data-admin-design="blushie"] .stat {
+    transition: none;
+  }
+}

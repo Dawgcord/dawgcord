@@ -1,0 +1,7 @@
+Hey {userUsername},
+
+Welcome to {instanceName}! Confirm that this address belongs to you:
+
+{actionUrl}
+
+The link works for 7 days. If you didn't create a {instanceName} account, ignore this email.

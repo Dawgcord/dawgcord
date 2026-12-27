@@ -1,0 +1,1225 @@
+From 4ca5c66ce01b58cdedca635d413ed55c0cc12fd7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 22 Oct 2026 16:48:33 +0200
+Subject: [PATCH 1/4] feat(download): detect the visitor's platform on the home
+ page and redesign the download page
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01J7FYaEZAJ272bXg1fAyRjP
+---
+ assets/public/download.html              | 159 +++++++++++++
+ assets/public/download.js                | 171 ++++++++++++++
+ assets/public/index.html                 |  65 +++++-
+ scripts/tests/release-downloads.test.cjs |  55 ++++-
+ src/api/routes_toplevel/download.ts      | 197 ++++++++--------
+ src/api/routes_toplevel/index.ts         |   4 +-
+ src/bundle/Server.ts                     |   9 +-
+ src/util/util/HomePage.ts                |  57 ++++-
+ src/util/util/Releases.ts                | 271 +++++++++++++++++++++++
+ src/util/util/index.ts                   |   1 +
+ 10 files changed, 873 insertions(+), 116 deletions(-)
+ create mode 100644 assets/public/download.html
+ create mode 100644 assets/public/download.js
+ create mode 100644 src/util/util/Releases.ts
+
+diff --git a/assets/public/download.html b/assets/public/download.html
+new file mode 100644
+index 0000000..49fbf97
+--- /dev/null
++++ b/assets/public/download.html
+@@ -0,0 +1,159 @@
++<!doctype html>
++<html lang="en">
++  <head>
++    <meta charset="utf-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
++    <meta name="description" content="Download __INSTANCE_NAME__ for Windows, Mac, Linux, Android, iPhone and iPad, or open it in your browser." />
++    <meta name="theme-color" content="#191b28" />
++    <meta name="color-scheme" content="dark" />
++    <title>Download __INSTANCE_NAME__</title>
++    <link rel="icon" href="/favicon.svg" />
++    <style>
++      @font-face{font-family:"gg sans";font-weight:400;font-display:swap;src:url(/assets/66d715454104d24e.woff2) format("woff2")}
++      @font-face{font-family:"gg sans";font-weight:500;font-display:swap;src:url(/assets/b272b33815319bae.woff2) format("woff2")}
++      @font-face{font-family:"gg sans";font-weight:600;font-display:swap;src:url(/assets/2df2c3ff74408972.woff2) format("woff2")}
++      @font-face{font-family:"gg sans";font-weight:800;font-display:swap;src:url(/assets/b2fdbe507d6ce9ef.woff2) format("woff2")}
++      :root{color-scheme:dark;--bg:#191b28;--panel:#22263a;--line:rgba(224,229,255,.12);--text:#f5f6ff;--muted:#b8bfd6;--quiet:#8991ad;--accent:#929bff;--font:"gg sans","Noto Sans","Helvetica Neue",Helvetica,Arial,sans-serif;font-family:var(--font)}
++      *{box-sizing:border-box}
++      html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased}
++      body{margin:0;overflow-x:clip;background:var(--bg);color:var(--text);font-size:16px;line-height:1.6}
++      a{color:inherit;text-decoration:none}
++      a:focus-visible,button:focus-visible{outline:2px solid #c0c6ff;outline-offset:3px;border-radius:8px}
++      .wrap{width:min(1180px,calc(100% - 40px));margin-inline:auto}
++      .skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;z-index:99;padding:8px 12px;border-radius:9px;background:#fff;color:#111}
++      .site-header{position:sticky;top:0;z-index:50;background:rgba(25,27,40,.86);border-bottom:1px solid rgba(224,229,255,.09);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3)}
++      .header-inner{display:flex;align-items:center;gap:16px;width:min(1320px,100%);min-height:64px;margin-inline:auto;padding-inline:clamp(16px,3vw,32px)}
++      .brand{display:inline-flex;align-items:center;gap:10px;font-size:17px;font-weight:800;letter-spacing:-.03em}
++      .brand-icon{width:32px;height:32px;border-radius:10px;flex:none}
++      .main-nav{display:flex;gap:4px}
++      .main-nav a{padding:8px 11px;border-radius:9px;color:#c8cde3;font-size:14px;font-weight:500}
++      .main-nav a:hover{background:rgba(133,142,255,.1);color:#fff}
++      .main-nav a[aria-current]{color:#fff}
++      .header-actions{margin-left:auto;display:flex;gap:8px}
++      .button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:42px;padding:0 18px;border:0;border-radius:12px;font-weight:650;font-size:15px;cursor:pointer;transition:filter .15s,transform .18s,box-shadow .18s;white-space:nowrap}
++      .button:active{transform:translateY(1px)}
++      .button svg{width:20px;height:20px;flex:none}
++      .button-primary{background:linear-gradient(180deg,#929bff 0%,#6d79f3 100%);color:#fff;text-shadow:0 1px 1px rgba(24,30,90,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.43),inset 0 -1px 0 rgba(22,31,115,.22),0 0 0 1px rgba(75,89,230,.85),0 4px 10px rgba(66,79,220,.24),0 0 20px rgba(110,126,255,.14)}
++      .button-primary:hover{background:linear-gradient(180deg,#a3abff 0%,#7e89ff 100%)}
++      .button-secondary{background:linear-gradient(180deg,#3a4059 0%,#292e43 100%);color:#f4f5ff;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.2),0 0 0 1px rgba(8,10,30,.7),0 4px 9px rgba(0,0,0,.13)}
++      .button-secondary:hover{background:linear-gradient(180deg,#464d68 0%,#303650 100%)}
++      .button-ghost{background:transparent;color:#cfd4ff;box-shadow:inset 0 0 0 1px rgba(157,167,255,.28)}
++      .button-ghost:hover{background:rgba(133,142,255,.1)}
++      .button-big{min-height:58px;padding:0 26px;border-radius:16px;font-size:17px}
++      .button-big svg{width:24px;height:24px}
++      .hero{position:relative;overflow:hidden;padding:86px 0 70px;text-align:center;background:radial-gradient(ellipse 66% 82% at 50% -12%,rgba(103,117,255,.26),transparent 72%),linear-gradient(180deg,#20243a 0%,#191b28 100%)}
++      .kicker{margin:0 0 12px;color:#b09aff;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
++      .hero h1{margin:0 auto;max-width:900px;font-size:clamp(44px,7.4vw,86px);font-weight:800;line-height:1.02;letter-spacing:-.055em}
++      .gradient-text{background:linear-gradient(100deg,#c8ceff 5%,#929cff 88%);-webkit-background-clip:text;background-clip:text;color:transparent}
++      .hero-lead{max-width:640px;margin:20px auto 30px;color:#c0c6dc;font-size:clamp(17px,1.6vw,20px)}
++      .hero-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
++      .hero-note{margin:16px 0 0;color:var(--quiet);font-size:13px}
++      .hero-note a{color:#aeb8ff;text-decoration:underline;text-underline-offset:3px}
++      .platform-pills{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:34px auto 0;max-width:860px}
++      .pill{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:11px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(224,229,255,.1);color:#d7dbf0;font-size:14px;font-weight:600;transition:background .15s,box-shadow .15s}
++      .pill svg{width:18px;height:18px;opacity:.85}
++      .pill:hover{background:rgba(133,142,255,.12);box-shadow:inset 0 0 0 1px rgba(157,167,255,.35)}
++      .pill[data-current]{background:rgba(133,142,255,.16);box-shadow:inset 0 0 0 1px rgba(157,167,255,.5);color:#fff}
++      .section{padding:56px 0 80px}
++      .section-title{margin:0 0 8px;font-size:clamp(28px,3.6vw,40px);font-weight:800;letter-spacing:-.04em;line-height:1.1}
++      .section-sub{margin:0 0 28px;color:var(--muted)}
++      .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
++      .card{position:relative;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.012));box-shadow:inset 0 0 0 1px var(--line);scroll-margin-top:90px;transition:box-shadow .2s,transform .2s}
++      .card:hover{box-shadow:inset 0 0 0 1px rgba(145,157,255,.32)}
++      .card[data-current]{background:radial-gradient(90% 70% at 100% 0%,rgba(111,126,255,.2),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));box-shadow:inset 0 0 0 1.5px rgba(146,155,255,.65),0 18px 40px rgba(40,50,140,.22)}
++      .card-head{display:flex;align-items:center;gap:14px}
++      .os-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#7f8aff,#5969d9);box-shadow:0 8px 22px rgba(81,95,220,.22);color:#fff;flex:none}
++      .os-icon svg{width:26px;height:26px}
++      .card h3{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
++      .meta{margin:2px 0 0;color:var(--quiet);font-size:13px}
++      .tag{position:absolute;top:18px;right:18px;padding:3px 9px;border-radius:999px;background:rgba(146,155,255,.18);color:#d4d8ff;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
++      .card p.desc{margin:0;color:var(--muted);font-size:14px}
++      .files{display:flex;flex-direction:column;gap:8px;margin-top:auto}
++      .files .button{width:100%;justify-content:space-between;white-space:normal;text-align:left;min-height:44px;padding-block:9px;line-height:1.3}
++      [hidden]{display:none!important}
++      .files .button span.size{color:rgba(255,255,255,.62);font-weight:500;font-size:13px}
++      .other{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
++      .other a{color:#aeb8ff;text-decoration:underline;text-decoration-color:rgba(174,184,255,.35);text-underline-offset:3px}
++      .other a:hover{color:#d6dbff}
++      .guide{display:inline-flex;align-items:center;gap:6px;color:#c9ceff;font-size:14px;font-weight:650}
++      .guide svg{width:16px;height:16px}
++      .soon{color:var(--quiet);font-size:14px}
++      .notes{margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.18);color:#c3c8de;font-size:13px}
++      .faq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
++      .faq div{padding:20px;border-radius:18px;background:rgba(255,255,255,.025);box-shadow:inset 0 0 0 1px var(--line)}
++      .faq h4{margin:0 0 6px;font-size:16px}
++      .faq p{margin:0;color:var(--muted);font-size:14px}
++      .faq a{color:#aeb8ff;text-decoration:underline;text-underline-offset:3px}
++      .site-footer{border-top:1px solid rgba(224,229,255,.1);background:radial-gradient(65% 140% at 50% 120%,rgba(106,120,255,.1),transparent 70%),#171a27}
++      .footer-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:28px 0}
++      .footer-inner p{margin:0;color:#939bb7;font-size:13px}
++      .footer-links{display:flex;flex-wrap:wrap;gap:8px 18px}
++      .footer-links a{color:#a7aec8;font-size:13px}
++      .footer-links a:hover{color:#e1e5ff}
++      .language{background:#22263a;color:#eff1ff;border:1px solid rgba(225,230,255,.16);border-radius:9px;padding:6px 8px;font:inherit;font-size:13px}
++      @media(max-width:980px){.grid,.faq{grid-template-columns:repeat(2,minmax(0,1fr))}}
++      @media(max-width:640px){.card[data-current]{order:-1}.main-nav{display:none}.grid,.faq{grid-template-columns:1fr}.hero{padding:56px 0 48px}.button-big{width:100%}.hero-actions{flex-direction:column}.header-actions .button{min-height:38px;padding-inline:12px;font-size:13px}}
++      @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
++    </style>
++  </head>
++  <body>
++    <a class="skip" href="#platforms" data-i18n="skip">Skip to downloads</a>
++    <header class="site-header">
++      <div class="header-inner">
++        <a class="brand" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
++        <nav class="main-nav" aria-label="Main navigation">
++          <a href="/" data-i18n="navHome">Home</a>
++          <a href="/download/" aria-current="page" data-i18n="navDownload">Download</a>
++          <a href="/docs/install/download" data-i18n="navGuides">Install guides</a>
++          <a href="/status" data-i18n="navStatus">Status</a>
++        </nav>
++        <div class="header-actions"><a class="button button-secondary" href="/app" data-i18n="openBrowser">Open in browser</a></div>
++      </div>
++    </header>
++
++    <main id="main">
++      <section class="hero" aria-labelledby="title">
++        <div class="wrap">
++          <p class="kicker" data-i18n="kicker">Download</p>
++          <h1 id="title" data-i18n="title">Get <span class="gradient-text">__INSTANCE_NAME__.</span></h1>
++          <p class="hero-lead" data-i18n="lead">On your computer, on your phone, or right in your browser. Same account, same servers, everywhere.</p>
++          <div class="hero-actions">
++            <a class="button button-primary button-big" id="primary" href="__PRIMARY_HREF__"__PRIMARY_DOWNLOAD__>__PRIMARY__</a>
++            <a class="button button-secondary button-big" id="secondary" href="/app"__SECONDARY_HIDDEN__><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span data-i18n="openBrowser">Open in browser</span></a>
++          </div>
++          <p class="hero-note" id="primary-note">__PRIMARY_NOTE__</p>
++          <nav class="platform-pills" aria-label="Platforms">__PILLS__</nav>
++        </div>
++      </section>
++
++      <section class="section" id="platforms" aria-labelledby="platforms-title">
++        <div class="wrap">
++          <h2 class="section-title" id="platforms-title" data-i18n="allTitle">Every platform.</h2>
++          <p class="section-sub" data-i18n="allSub">Sign in with the same account on all of them. Each one has a step-by-step guide.</p>
++          <div class="grid">__CARDS__</div>
++          <div class="faq">
++            <div><h4 data-i18n="faq1q">Is it safe?</h4><p data-i18n="faq1a">Only download __INSTANCE_NAME__ from this page. Your device may warn that the app comes from the internet or an unknown developer, because it isn't sold through an app store; the guides show which button to press.</p></div>
++            <div><h4 data-i18n="faq2q">How do updates work?</h4><p data-i18n="faq2a">Windows and Linux update themselves, Android and Mac tell you when a new version is out, and iPhone updates come through SideStore or AltStore.</p></div>
++            <div><h4 data-i18n="faq3q">Nothing to install?</h4><p data-i18n="faq3a">The browser always works, on any computer or phone. <a href="/app">Open __INSTANCE_NAME__ in your browser</a> and sign in.</p></div>
++          </div>
++        </div>
++      </section>
++    </main>
++
++    <footer class="site-footer">
++      <div class="wrap footer-inner">
++        <p>© <span id="year">2026</span> __INSTANCE_NAME__</p>
++        <nav class="footer-links" aria-label="Footer">
++          <a href="/" data-i18n="navHome">Home</a>
++          <a href="/docs" data-i18n="docs">Documentation</a>
++          <a href="/docs/legal/terms" data-i18n="terms">Terms of Service</a>
++          <a href="/docs/legal/privacy" data-i18n="privacy">Privacy Policy</a>
++          <label><span class="skip">Language</span><select id="language" class="language" aria-label="Website language"><option value="en">English</option><option value="hu">Magyar</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option></select></label>
++        </nav>
++      </div>
++    </footer>
++
++    <script type="application/json" id="releases">__RELEASES_JSON__</script>
++    <script>__SCRIPT__</script>
++  </body>
++</html>
+diff --git a/assets/public/download.js b/assets/public/download.js
+new file mode 100644
+index 0000000..544a524
+--- /dev/null
++++ b/assets/public/download.js
+@@ -0,0 +1,171 @@
++/* SPDX-License-Identifier: AGPL-3.0-only */
++(() => {
++    const dictionaries = {
++        en: {
++            skip: "Skip to downloads", navHome: "Home", navDownload: "Download", navGuides: "Install guides", navStatus: "Status", openBrowser: "Open in browser",
++            kicker: "Download", title: 'Get <span class="gradient-text">{name}.</span>', lead: "On your computer, on your phone, or right in your browser. Same account, same servers, everywhere.",
++            allTitle: "Every platform.", allSub: "Sign in with the same account on all of them. Each one has a step-by-step guide.",
++            faq1q: "Is it safe?", faq1a: "Only download {name} from this page. Your device may warn that the app comes from the internet or an unknown developer, because it isn't sold through an app store; the guides show which button to press.",
++            faq2q: "How do updates work?", faq2a: "Windows and Linux update themselves, Android and Mac tell you when a new version is out, and iPhone updates come through SideStore or AltStore.",
++            faq3q: "Nothing to install?", faq3a: 'The browser always works, on any computer or phone. <a href="/app">Open {name} in your browser</a> and sign in.',
++            windows: "Windows", macos: "macOS", linux: "Linux", android: "Android", ios: "iPhone & iPad", web: "Browser",
++            windowsReq: "Windows 10 and 11", macosReq: "Intel and Apple silicon", linuxReq: "AppImage, Flatpak, .deb and .rpm", androidReq: "Android 8 and newer", iosReq: "iOS 17 and newer", webReq: "Any modern browser",
++            windowsDesc: "The desktop app with notifications, a tray icon, game activity and automatic updates.",
++            macosDesc: "A disk image for any Mac. Dawgcord tells you when a new version is out.",
++            linuxDesc: "The AppImage runs on almost every distribution and updates itself. Flatpak and packages are below.",
++            androidDesc: "The full app with push notifications, calls and screen sharing.",
++            iosDesc: "Installed with SideStore, AltStore or Sideloadly and a free Apple Account. The guide has every way to do it, with and without a computer.",
++            webDesc: "Nothing to install: open it in Chrome, Firefox, Safari or Edge on any computer or phone.",
++            version: "Version", yourDevice: "Your device", guide: "Step-by-step guide", allGuides: "Which one do I need?", notYet: "Not available yet. The browser works in the meantime.",
++            addSideStore: "Add to SideStore", addAltStore: "Add to AltStore", sourceLink: "Source address",
++            docs: "Documentation", terms: "Terms of Service", privacy: "Privacy Policy",
++            dlwindows: "Download for Windows", dlmacos: "Download for Mac", dllinux: "Download for Linux", dlandroid: "Download for Android", dlios: "Get it for iPhone & iPad", dlweb: "Open in your browser",
++            noteWeb: "No download needed. Apps for every platform are below.", noteIos: "installed with SideStore or AltStore", linuxPrimary: "AppImage for most distributions",
++        },
++        hu: {
++            skip: "Ugrás a letöltésekhez", navHome: "Főoldal", navDownload: "Letöltés", navGuides: "Telepítési útmutatók", navStatus: "Állapot", openBrowser: "Megnyitás böngészőben",
++            kicker: "Letöltés", title: 'Töltsd le: <span class="gradient-text">{name}.</span>', lead: "A gépeden, a telefonodon vagy egyenesen a böngésződben. Ugyanaz a fiók, ugyanazok a szerverek, mindenhol.",
++            allTitle: "Minden platformra.", allSub: "Mindegyiken ugyanazzal a fiókkal jelentkezel be. Mindegyikhez van lépésről lépésre útmutató.",
++            faq1q: "Biztonságos?", faq1a: "A(z) {name} alkalmazást csak erről az oldalról töltsd le. Az eszközöd figyelmeztethet, hogy az app az internetről vagy ismeretlen fejlesztőtől származik, mert nem alkalmazásboltból jön; az útmutatók megmutatják, melyik gombot kell megnyomni.",
++            faq2q: "Hogyan frissül?", faq2a: "Windowson és Linuxon magától frissül, Androidon és Macen szól, ha új verzió jött ki, iPhone-on pedig a SideStore vagy az AltStore hozza a frissítést.",
++            faq3q: "Nem akarsz semmit telepíteni?", faq3a: 'A böngésző mindig működik, bármilyen gépen vagy telefonon. <a href="/app">Nyisd meg a(z) {name} oldalt a böngésződben</a>, és jelentkezz be.',
++            windows: "Windows", macos: "macOS", linux: "Linux", android: "Android", ios: "iPhone és iPad", web: "Böngésző",
++            windowsReq: "Windows 10 és 11", macosReq: "Intel és Apple processzor", linuxReq: "AppImage, Flatpak, .deb és .rpm", androidReq: "Android 8 vagy újabb", iosReq: "iOS 17 vagy újabb", webReq: "Bármilyen modern böngésző",
++            windowsDesc: "Az asztali app értesítésekkel, tálcaikonnal, játékaktivitással és automatikus frissítéssel.",
++            macosDesc: "Lemezkép bármilyen Machez. A Dawgcord szól, ha új verzió jött ki.",
++            linuxDesc: "Az AppImage szinte minden disztribúción fut, és magától frissül. A Flatpak és a csomagok lent vannak.",
++            androidDesc: "A teljes app push-értesítésekkel, hívásokkal és képernyőmegosztással.",
++            iosDesc: "SideStore-ral, AltStore-ral vagy Sideloadly-vel és egy ingyenes Apple-fiókkal telepíthető. Az útmutatóban minden módszer benne van, géppel és gép nélkül is.",
++            webDesc: "Nem kell telepíteni semmit: nyisd meg Chrome-ban, Firefoxban, Safariban vagy Edge-ben bármilyen gépen vagy telefonon.",
++            version: "Verzió", yourDevice: "A te eszközöd", guide: "Lépésről lépésre útmutató", allGuides: "Melyik kell nekem?", notYet: "Még nem érhető el. Addig a böngésző működik.",
++            addSideStore: "Hozzáadás a SideStore-hoz", addAltStore: "Hozzáadás az AltStore-hoz", sourceLink: "Forrás címe",
++            docs: "Dokumentáció", terms: "Felhasználási feltételek", privacy: "Adatvédelmi irányelvek",
++            dlwindows: "Letöltés Windowsra", dlmacos: "Letöltés Macre", dllinux: "Letöltés Linuxra", dlandroid: "Letöltés Androidra", dlios: "iPhone-ra és iPadre", dlweb: "Megnyitás a böngészőben",
++            noteWeb: "Nem kell letölteni semmit. Lent minden platformhoz van app.", noteIos: "SideStore-ral vagy AltStore-ral telepíthető", linuxPrimary: "AppImage a legtöbb disztribúcióra",
++        },
++        de: {
++            navHome: "Startseite", navDownload: "Download", navGuides: "Installationsanleitungen", openBrowser: "Im Browser öffnen", kicker: "Download",
++            title: 'Hol dir <span class="gradient-text">{name}.</span>', lead: "Auf dem Computer, auf dem Handy oder direkt im Browser. Ein Konto, dieselben Server, überall.",
++            allTitle: "Jede Plattform.", allSub: "Melde dich überall mit demselben Konto an. Für jede gibt es eine Schritt-für-Schritt-Anleitung.",
++            ios: "iPhone & iPad", web: "Browser", version: "Version", yourDevice: "Dein Gerät", guide: "Schritt-für-Schritt-Anleitung", allGuides: "Was brauche ich?",
++            dlwindows: "Für Windows herunterladen", dlmacos: "Für Mac herunterladen", dllinux: "Für Linux herunterladen", dlandroid: "Für Android herunterladen", dlios: "Für iPhone & iPad", dlweb: "Im Browser öffnen",
++            addSideStore: "Zu SideStore hinzufügen", addAltStore: "Zu AltStore hinzufügen", docs: "Dokumentation",
++        },
++        es: {
++            navHome: "Inicio", navDownload: "Descargar", navGuides: "Guías de instalación", openBrowser: "Abrir en el navegador", kicker: "Descargar",
++            title: 'Consigue <span class="gradient-text">{name}.</span>', lead: "En tu ordenador, en tu móvil o directamente en el navegador. La misma cuenta y los mismos servidores en todas partes.",
++            allTitle: "Todas las plataformas.", allSub: "Inicia sesión con la misma cuenta en todas. Cada una tiene una guía paso a paso.",
++            web: "Navegador", version: "Versión", yourDevice: "Tu dispositivo", guide: "Guía paso a paso", allGuides: "¿Cuál necesito?",
++            dlwindows: "Descargar para Windows", dlmacos: "Descargar para Mac", dllinux: "Descargar para Linux", dlandroid: "Descargar para Android", dlios: "Para iPhone y iPad", dlweb: "Abrir en el navegador",
++            addSideStore: "Añadir a SideStore", addAltStore: "Añadir a AltStore", docs: "Documentación",
++        },
++        fr: {
++            navHome: "Accueil", navDownload: "Télécharger", navGuides: "Guides d’installation", openBrowser: "Ouvrir dans le navigateur", kicker: "Télécharger",
++            title: 'Obtenez <span class="gradient-text">{name}.</span>', lead: "Sur votre ordinateur, votre téléphone ou directement dans votre navigateur. Le même compte, les mêmes serveurs, partout.",
++            allTitle: "Toutes les plateformes.", allSub: "Connectez-vous avec le même compte partout. Chacune a son guide pas à pas.",
++            web: "Navigateur", version: "Version", yourDevice: "Votre appareil", guide: "Guide pas à pas", allGuides: "Lequel me faut-il ?",
++            dlwindows: "Télécharger pour Windows", dlmacos: "Télécharger pour Mac", dllinux: "Télécharger pour Linux", dlandroid: "Télécharger pour Android", dlios: "Pour iPhone et iPad", dlweb: "Ouvrir dans le navigateur",
++            addSideStore: "Ajouter à SideStore", addAltStore: "Ajouter à AltStore", docs: "Documentation",
++        },
++        pt: {
++            navHome: "Início", navDownload: "Baixar", navGuides: "Guias de instalação", openBrowser: "Abrir no navegador", kicker: "Baixar",
++            title: 'Baixe o <span class="gradient-text">{name}.</span>', lead: "No computador, no celular ou direto no navegador. A mesma conta e os mesmos servidores em todo lugar.",
++            allTitle: "Todas as plataformas.", allSub: "Entre com a mesma conta em todas. Cada uma tem um guia passo a passo.",
++            web: "Navegador", version: "Versão", yourDevice: "Seu dispositivo", guide: "Guia passo a passo", allGuides: "Qual eu preciso?",
++            dlwindows: "Baixar para Windows", dlmacos: "Baixar para Mac", dllinux: "Baixar para Linux", dlandroid: "Baixar para Android", dlios: "Para iPhone e iPad", dlweb: "Abrir no navegador",
++            addSideStore: "Adicionar ao SideStore", addAltStore: "Adicionar ao AltStore", docs: "Documentação",
++        },
++    };
++
++    let data = { current: "web", releases: [] };
++    try {
++        data = JSON.parse(document.getElementById("releases").textContent);
++    } catch {}
++    const name = document.querySelector(".brand span")?.textContent ?? "Dawgcord";
++    const select = document.getElementById("language");
++    const text = (key) => {
++        const lang = (select && select.value) || "en";
++        return ((dictionaries[lang] || {})[key] ?? dictionaries.en[key] ?? "").replaceAll("{name}", name);
++    };
++    const format = (bytes) => (!bytes ? "" : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(bytes >= 104857600 ? 0 : 1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
++
++    let current = data.current;
++    if (current === "macos" && navigator.maxTouchPoints > 1) current = "ios";
++
++    const primary = document.getElementById("primary");
++    const note = document.getElementById("primary-note");
++    const icons = {};
++    document.querySelectorAll(".pill").forEach((p) => {
++        const id = p.getAttribute("href").slice(1);
++        icons[id] = p.querySelector("svg")?.outerHTML ?? "";
++    });
++    const arrow = primary?.querySelector("svg:last-of-type")?.outerHTML ?? "";
++
++    const renderPrimary = () => {
++        if (!primary) return;
++        const release = data.releases.find((r) => r.id === current);
++        const file = release?.files?.[0];
++        let platform = current;
++        let href = "/app";
++        let download = false;
++        let line = text("noteWeb");
++        if (current === "web" || !release || !file) platform = "web";
++        else if (current === "ios") {
++            href = "/docs/install/ios";
++            line = [`${text("version")} ${release.version}`, text("iosReq"), text("noteIos")].join(" · ");
++        } else {
++            href = file.href;
++            download = !file.open;
++            line = [`${text("version")} ${release.version}`, text(current === "linux" ? "linuxPrimary" : `${current}Req`), format(file.size)].filter(Boolean).join(" · ");
++        }
++        primary.href = href;
++        if (download) primary.setAttribute("download", "");
++        else primary.removeAttribute("download");
++        primary.innerHTML = `${icons[platform] ?? ""}<span>${text(`dl${platform}`)}</span>${arrow}`;
++        document.getElementById("secondary")?.toggleAttribute("hidden", platform === "web");
++        if (note) note.textContent = line;
++    };
++
++    const markCurrent = () => {
++        document.querySelectorAll(".card").forEach((card) => {
++            const mine = card.id === current;
++            card.toggleAttribute("data-current", mine);
++            const tag = card.querySelector(".tag");
++            if (mine && !tag) card.insertAdjacentHTML("afterbegin", `<span class="tag" data-i18n="yourDevice">${text("yourDevice")}</span>`);
++            if (!mine && tag) tag.remove();
++        });
++        document.querySelectorAll(".pill").forEach((p) => p.toggleAttribute("data-current", p.getAttribute("href") === `#${current}`));
++    };
++
++    const translate = (lang) => {
++        document.documentElement.lang = lang;
++        document.querySelectorAll("[data-i18n]").forEach((node) => {
++            const value = text(node.dataset.i18n);
++            if (value) node.innerHTML = value;
++        });
++        renderPrimary();
++        try {
++            localStorage.setItem("dawgcord-site-language", lang);
++        } catch {}
++    };
++
++    document.querySelectorAll('a[href^="sidestore://"], a[href^="altstore://"]').forEach((a) => {
++        const [scheme, query] = a.getAttribute("href").split("?url=");
++        const target = decodeURIComponent(query ?? "");
++        if (target.startsWith("/")) a.setAttribute("href", `${scheme}?url=${encodeURIComponent(location.origin + target)}`);
++    });
++
++    let saved = null;
++    try {
++        saved = localStorage.getItem("dawgcord-site-language");
++    } catch {}
++    const browser = (navigator.language || "en").slice(0, 2);
++    if (select) {
++        select.value = saved && dictionaries[saved] ? saved : dictionaries[browser] ? browser : "en";
++        select.addEventListener("change", () => translate(select.value));
++    }
++    markCurrent();
++    translate((select && select.value) || "en");
++    const year = document.getElementById("year");
++    if (year) year.textContent = String(new Date().getFullYear());
++})();
+diff --git a/assets/public/index.html b/assets/public/index.html
+index 27be10d..277b19d 100644
+--- a/assets/public/index.html
++++ b/assets/public/index.html
+@@ -139,6 +139,28 @@
+ 
+       @media(max-width:560px){.header-inner{padding-inline:14px}.brand{max-width:calc(100vw - 180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brand-icon{width:29px;height:29px}.header-actions .button{min-height:35px;padding-inline:8px;font-size:11px}.header-actions .button-secondary{display:none}.mobile-menu-toggle{width:35px;height:35px}.mobile-navigation{width:calc(100% - 20px);padding:10px;border-radius:15px}.mobile-navigation a{min-height:48px}.footer-inner{padding-top:34px}.footer-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:27px 18px}.footer-brand{grid-column:1/-1}.footer-bottom{align-items:flex-start;flex-direction:column;gap:9px;padding:16px 0 20px}.quick-points{gap:15px 20px}.quick-points>span{font-size:12px}}
+ 
++
++      .hero-download{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;margin:18px 0 0;color:#aab2cf;font-size:14px}
++      .hero-download a{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 15px;border-radius:12px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(224,229,255,.14);color:#e3e6ff;font-weight:650;transition:background .15s,box-shadow .15s}
++      .hero-download a:hover{background:rgba(133,142,255,.14);box-shadow:inset 0 0 0 1px rgba(157,167,255,.4);color:#fff}
++      .hero-download a[data-download-primary]{background:rgba(133,142,255,.16);box-shadow:inset 0 0 0 1px rgba(157,167,255,.45)}
++      .hero-download svg{width:17px;height:17px;flex:none}
++      .hero-download .sep{display:none}
++      .download-section{padding:20px 0 70px;scroll-margin-top:90px}
++      .download-panel{position:relative;overflow:hidden;padding:clamp(30px,5vw,56px);border:1px solid rgba(157,167,255,.2);border-radius:26px;text-align:center;background:radial-gradient(70% 120% at 50% -20%,rgba(111,126,255,.24),transparent 65%),linear-gradient(180deg,#232842,#1c2033)}
++      .download-panel .section-title{margin-inline:auto}
++      .download-panel .section-subtitle{max-width:560px;margin:12px auto 0;color:var(--muted)}
++      .download-main{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:28px}
++      .button-big{min-height:56px;padding:0 24px;border-radius:15px;font-size:16px;gap:10px}
++      .button-big svg{width:22px;height:22px;flex:none}
++      .download-platforms{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:24px auto 0;max-width:900px}
++      .download-platforms a{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:11px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(224,229,255,.11);color:#d7dbf0;font-size:14px;font-weight:600;transition:background .15s,box-shadow .15s}
++      .download-platforms a:hover{background:rgba(133,142,255,.13);box-shadow:inset 0 0 0 1px rgba(157,167,255,.38)}
++      .download-platforms a[data-current]{background:rgba(133,142,255,.17);box-shadow:inset 0 0 0 1px rgba(157,167,255,.55);color:#fff}
++      .download-platforms svg{width:18px;height:18px;flex:none;opacity:.85}
++      .download-note{margin:18px 0 0;color:#8f97b4;font-size:13px}
++      .download-note a{color:#aeb8ff;text-decoration:underline;text-underline-offset:3px}
++      @media(max-width:560px){.download-main .button-big{width:100%}}
+     </style>
+   </head>
+   <body>
+@@ -151,6 +173,7 @@
+         </button>
+         <nav class="main-nav" aria-label="Main navigation">
+           <a href="#features" data-i18n="navFeatures">Features</a>
++          <a href="/download/" data-i18n="navDownload">Download</a>
+           <a href="/updates" data-i18n="navUpdates">Updates</a>
+           <a href="/status" data-i18n="navStatus">Status</a>
+         </nav>
+@@ -164,6 +187,7 @@
+       <nav class="mobile-navigation" id="mobile-navigation" aria-label="Mobile navigation" hidden>
+         <a href="/" data-i18n="navHome">Home</a>
+         <a href="#features" data-i18n="navFeatures">Features</a>
++        <a href="/download/" data-i18n="navDownload">Download</a>
+         <a href="/updates" data-i18n="navUpdates">Updates</a>
+         <a href="/status" data-i18n="navStatus">Status</a>
+         <a href="/docs" data-i18n="footerDocs">Documentation</a>
+@@ -179,6 +203,7 @@
+             <p class="hero-lead" data-i18n="heroLead">Text, voice, video, and private conversations in one place. Free to use, right in your browser.</p>
+             <div class="hero-actions auth-actions" data-auth-actions>__ACTIONS__</div>
+             <p class="hero-registration-note">__JOIN_NOTE__</p>
++            <p class="hero-download">__HERO_DOWNLOAD__</p>
+             <div class="quick-points" aria-label="Dawgcord highlights">
+               <span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h14v9H9l-4 3v-3H3z"/></svg><span data-i18n="pointChat">Text, voice & video</span></span>
+               <span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="8.5" width="13" height="9" rx="2"/><path d="M6.5 8.5V6a3.5 3.5 0 0 1 7 0v2.5"/></svg><span data-i18n="pointPrivacy">Private DMs</span></span>
+@@ -201,6 +226,19 @@
+           </div>
+         </div>
+       </section>
++<section class="download-section" id="download" aria-labelledby="download-title">
++        <div class="wrap">
++          <div class="download-panel">
++            <p class="section-kicker" data-i18n="downloadKicker">Get the app</p>
++            <h2 class="section-title" id="download-title" data-i18n="downloadTitle">Download __INSTANCE_NAME__.</h2>
++            <p class="section-subtitle" data-i18n="downloadSubtitle">Apps for your computer and your phone, or keep using it right in your browser. Same account everywhere.</p>
++            <div class="download-main">__DOWNLOAD_PRIMARY__<a class="button button-secondary button-big" href="/app"__DOWNLOAD_SECONDARY_HIDDEN__><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span data-i18n="openBrowser">Open in browser</span></a></div>
++            <nav class="download-platforms" aria-label="Other platforms">__DOWNLOAD_PLATFORMS__</nav>
++            <p class="download-note"><span>__DOWNLOAD_NOTE__</span> <a href="/download/" data-i18n="allDownloads">All downloads and install guides</a></p>
++          </div>
++        </div>
++      </section>
++
+ <section class="section faq-section" aria-labelledby="faq-title">
+         <div class="wrap faq-layout">
+           <div class="faq-intro"><p class="section-kicker" data-i18n="faqKicker">Good to know</p><h2 class="section-title" id="faq-title" data-i18n="faqTitle">A few things you might be wondering.</h2><p data-i18n="faqSubtitle">New here? Here's the quick version. You can always dig deeper in the docs.</p><a class="faq-contact" href="/docs"><span data-i18n="readDocs">Read the docs</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h13M10 4l6 6-6 6"/></svg></a></div>
+@@ -237,6 +275,7 @@
+             <h3 data-i18n="footerExplore">Explore</h3>
+             <a href="/" data-i18n="navHome">Home</a>
+             <a href="#features" data-i18n="navFeatures">Features</a>
++            <a href="/download/" data-i18n="navDownload">Download</a>
+             <a href="/status" data-i18n="navStatus">Status</a>
+           </div>
+           <div class="footer-col">
+@@ -262,12 +301,12 @@
+     <script>
+       (() => {
+         const dictionaries = {
+-          en: {skip:"Skip to content",navHome:"Home",navFeatures:"Features",navUpdates:"Updates",navStatus:"Status",createAccount:"Create account",signIn:"Sign in",openApp:"Open App",heroEyebrow:"CHAT WITH YOUR PEOPLE",heroTitle:'Chat with <span class="gradient-text">your people.</span>',heroLead:"Text, voice, video, and private conversations in one place. Free to use, right in your browser.",newsEmptyTitle:"The next chapter is coming soon",newsEmptyBody:"There aren't any public updates just yet. Check back soon for news from the team.",newsErrorTitle:"Updates couldn't load",newsErrorBody:"Please check back in a little while.",readArticle:"Read update",newsLabel:"DAWGCORD UPDATE",pointChat:"Text, voice & video",pointPrivacy:"Private DMs",pointFree:"Free to use",featuresKicker:"Made for being together",featuresTitle:"Everything that makes a place feel like yours.",featuresSubtitle:"From quick check-ins to hours-long calls, Dawgcord gives your community space to be itself.",featureChatTitle:"Conversations that flow",featureChatBody:"Channels, DMs, replies, reactions and the little in-jokes that make a community yours.",featureVoiceTitle:"Drop in, tune out",featureVoiceBody:"Hang out in voice and video without making a whole event out of saying hello.",featurePrivateTitle:"Privacy in the details",featurePrivateBody:"Direct messages are end-to-end encrypted, with controls that help you protect your conversations.",featureFreeTitle:"Room for everyone",featureFreeBody:"Make your space yours and enjoy the full experience without subscriptions or ads.",newsKicker:"Fresh from the team",newsTitle:"What's new around here?",newsSubtitle:"Product updates, improvements and little things worth knowing. Straight from our What's New feed.",allUpdates:"All updates",newsLoadingTitle:"Gathering the latest updates",newsLoadingBody:"The newest Dawgcord news will show up here.",newsEmptyTitle:"The next chapter is coming soon",newsEmptyBody:"There aren't any public updates just yet. Check back soon for news from the team.",newsErrorTitle:"Updates couldn't load",newsErrorBody:"Please check back in a little while.",readArticle:"Read update",faqKicker:"Good to know",faqTitle:"A few things you might be wondering.",faqSubtitle:"New here? Here's the quick version. You can always dig deeper in the docs.",readDocs:"Read the docs",closingTitle:"Your next favourite conversation is waiting.",closingSubtitle:"Come as you are. Bring your people.",footerBlurb:"A little corner of the internet for your people, made for the conversations that make a day better.",footerExplore:"Explore",footerResources:"Resources",footerDevelopers:"Developer Portal",footerSupport:"Contact support",footerLegal:"Legal",footerTerms:"Terms of Service",footerPrivacy:"Privacy Policy",footerGuidelines:"Community Guidelines",footerThirdParties:"Third-party services",footerMade:"Made for your people.",newsLabel:"DAWGCORD UPDATE",contactSupport:"Contact support"},
+-          hu: {skip:"Ugrás a tartalomhoz",navFeatures:"Funkciók",navUpdates:"Hírek",navStatus:"Állapot",createAccount:"Fiók létrehozása",signIn:"Bejelentkezés",openApp:"Alkalmazás megnyitása",heroEyebrow:"BESZÉLGESS A TIEIDDEL",heroTitle:'Beszélgess <span class="gradient-text">a tieiddel.</span>',heroLead:"Szöveg, hang, videó és privát beszélgetések egy helyen. Ingyen, közvetlenül a böngésződben.",pointChat:"Szöveg, hang és videó",pointPrivacy:"Privát üzenetek",pointFree:"Ingyen használható",featuresKicker:"Az együttlétre tervezve",featuresTitle:"Minden, amitől egy hely a sajátod lesz.",featuresSubtitle:"A gyors bejelentkezéstől a többórás hívásokig a Dawgcord teret ad a közösségednek.",featureChatTitle:"Gördülékeny beszélgetések",featureChatBody:"Csatornák, privát üzenetek, válaszok, reakciók és belsős poénok, amelyek a tiétekké teszik a közösséget.",featureVoiceTitle:"Csatlakozz, amikor jólesik",featureVoiceBody:"Beszélgess hangon vagy videón anélkül, hogy nagy ügyet kellene csinálni a köszönésből.",featurePrivateTitle:"Adatvédelem a részletekben",featurePrivateBody:"A privát üzenetek végpontok közötti titkosítást használnak, és eszközöket adnak a beszélgetéseid védelméhez.",featureFreeTitle:"Mindenkinek van hely",featureFreeBody:"Alakítsd a saját ízlésedre a teredet, előfizetés és reklámok nélkül.",newsKicker:"Friss hírek a csapattól",newsTitle:"Mi újság nálunk?",newsSubtitle:"Fejlesztések, újdonságok és apróságok, amelyeket érdemes ismerni — közvetlenül az Újdonságok feedből.",allUpdates:"Minden frissítés",newsLoadingTitle:"Legújabb hírek betöltése",newsLoadingBody:"A Dawgcord legfrissebb hírei itt jelennek meg.",newsEmptyTitle:"Hamarosan folytatjuk",newsEmptyBody:"Még nincs nyilvános frissítés. Nézz vissza később a csapat híreiért.",newsErrorTitle:"A frissítések nem tölthetők be",newsErrorBody:"Kérjük, próbáld újra később.",readArticle:"Frissítés megnyitása",faqKicker:"Jó tudni",faqTitle:"Néhány kérdés, ami felmerülhet benned.",faqSubtitle:"Új vagy itt? Itt a rövid változat. A dokumentációban részletesebben is olvashatsz.",readDocs:"Dokumentáció",closingTitle:"A következő kedvenc beszélgetésed már vár.",closingSubtitle:"Légy önmagad. Hozd a barátaidat is.",footerBlurb:"Egy kis online hely a tieidnek, azokért a beszélgetésekért, amelyek jobbá teszik a napot.",footerExplore:"Felfedezés",footerResources:"Források",footerDevelopers:"Fejlesztői portál",footerSupport:"Ügyfélszolgálat",footerLegal:"Jogi tudnivalók",footerTerms:"Felhasználási feltételek",footerPrivacy:"Adatvédelmi irányelvek",footerGuidelines:"Közösségi irányelvek",footerThirdParties:"Harmadik fél szolgáltatások",footerMade:"A ti közösségeteknek készült.",newsLabel:"DAWGCORD-FRISSÍTÉS",contactSupport:"Ügyfélszolgálat"},
+-          de: {navFeatures:"Funktionen",navStatus:"Status",createAccount:"Konto erstellen",signIn:"Anmelden",openApp:"App öffnen",heroEyebrow:"CHATTET MIT EUREN LEUTEN",heroTitle:'Chatte mit <span class="gradient-text">deinen Leuten.</span>',heroLead:"Text, Sprache, Video und private Gespräche an einem Ort. Kostenlos und direkt im Browser.",pointChat:"Text, Sprache & Video",pointPrivacy:"Private Nachrichten",pointFree:"Kostenlos",featuresKicker:"Gemeinsam sein",featuresTitle:"Alles, was einen Ort zu deinem macht.",featuresSubtitle:"Von kurzen Updates bis zu stundenlangen Gesprächen — Dawgcord gibt deiner Community Raum.",featureChatTitle:"Gespräche im Fluss",featureChatBody:"Kanäle, DMs, Antworten und Reaktionen für eure Community.",featureVoiceTitle:"Einfach dazukommen",featureVoiceBody:"Triff dich per Sprache und Video, ohne lange planen zu müssen.",featurePrivateTitle:"Privatsphäre im Detail",featurePrivateBody:"Direktnachrichten sind Ende-zu-Ende-verschlüsselt.",featureFreeTitle:"Platz für alle",featureFreeBody:"Gestalte deinen Bereich ganz ohne Abos oder Werbung.",newsKicker:"Neu vom Team",newsTitle:"Was gibt's Neues?",newsSubtitle:"Updates, Verbesserungen und kleine Neuigkeiten aus unserem What's-New-Feed.",allUpdates:"Alle Updates",faqKicker:"Gut zu wissen",faqTitle:"Ein paar Fragen, die du vielleicht hast.",faqSubtitle:"Neu hier? Hier das Wichtigste. Mehr findest du in der Dokumentation.",readDocs:"Dokumentation",closingTitle:"Dein nächstes Lieblingsgespräch wartet schon.",closingSubtitle:"Sei du selbst. Bring deine Leute mit.",footerExplore:"Entdecken",footerResources:"Ressourcen",footerDevelopers:"Entwicklerportal",footerDocs:"Dokumentation",footerSupport:"Support kontaktieren",footerLegal:"Rechtliches",footerTerms:"Nutzungsbedingungen",footerPrivacy:"Datenschutz",footerGuidelines:"Community-Richtlinien",footerThirdParties:"Drittanbieter",footerMade:"Für eure Leute gemacht."},
+-          es: {navFeatures:"Funciones",navStatus:"Estado",createAccount:"Crear cuenta",signIn:"Iniciar sesión",openApp:"Abrir la app",heroEyebrow:"CHATEA CON TU GENTE",heroTitle:'Habla con <span class="gradient-text">tu gente.</span>',heroLead:"Texto, voz, vídeo y conversaciones privadas en un solo lugar. Gratis y desde tu navegador.",pointChat:"Texto, voz y vídeo",pointPrivacy:"Mensajes privados",pointFree:"Gratis",featuresKicker:"Hecho para compartir",featuresTitle:"Todo lo que hace que un lugar sea tuyo.",featuresSubtitle:"Desde mensajes rápidos hasta llamadas largas, Dawgcord le da espacio a tu comunidad.",featureChatTitle:"Conversaciones que fluyen",featureChatBody:"Canales, mensajes directos, respuestas y reacciones para vuestra comunidad.",featureVoiceTitle:"Entra cuando quieras",featureVoiceBody:"Pasa el rato por voz y vídeo sin convertir un saludo en un evento.",featurePrivateTitle:"Privacidad en los detalles",featurePrivateBody:"Los mensajes directos están cifrados de extremo a extremo.",featureFreeTitle:"Un lugar para todos",featureFreeBody:"Personaliza tu espacio sin suscripciones ni anuncios.",newsKicker:"Novedades del equipo",newsTitle:"¿Qué hay de nuevo?",newsSubtitle:"Actualizaciones, mejoras y pequeñas noticias de nuestro feed de novedades.",allUpdates:"Todas las novedades",faqKicker:"Conviene saberlo",faqTitle:"Algunas preguntas que quizá tengas.",faqSubtitle:"¿Eres nuevo? Aquí tienes lo esencial. Consulta la documentación para más detalles.",readDocs:"Leer la documentación",closingTitle:"Tu próxima conversación favorita te espera.",closingSubtitle:"Sé tú mismo. Trae a tu gente.",footerExplore:"Explorar",footerResources:"Recursos",footerDevelopers:"Portal para desarrolladores",footerDocs:"Documentación",footerSupport:"Contactar soporte",footerLegal:"Legal",footerTerms:"Términos del servicio",footerPrivacy:"Privacidad",footerGuidelines:"Normas de la comunidad",footerThirdParties:"Servicios de terceros",footerMade:"Hecho para vuestra gente."},
+-          fr: {navFeatures:"Fonctionnalités",navStatus:"État du service",createAccount:"Créer un compte",signIn:"Se connecter",openApp:"Ouvrir l’application",heroEyebrow:"DISCUTEZ AVEC VOS PROCHES",heroTitle:'Discutez avec <span class="gradient-text">vos proches.</span>',heroLead:"Messages, voix, vidéo et conversations privées au même endroit. Gratuit, directement dans votre navigateur.",pointChat:"Texte, voix et vidéo",pointPrivacy:"Messages privés",pointFree:"Gratuit",featuresKicker:"Fait pour être ensemble",featuresTitle:"Tout ce qui fait qu’un endroit vous ressemble.",featuresSubtitle:"Des petits messages aux appels qui durent des heures, Dawgcord laisse votre communauté vivre.",featureChatTitle:"Des conversations naturelles",featureChatBody:"Salons, messages privés, réponses et réactions pour votre communauté.",featureVoiceTitle:"Rejoignez quand vous voulez",featureVoiceBody:"Retrouvez-vous en voix et en vidéo sans organiser tout un événement.",featurePrivateTitle:"La confidentialité au quotidien",featurePrivateBody:"Les messages directs sont chiffrés de bout en bout.",featureFreeTitle:"De la place pour chacun",featureFreeBody:"Personnalisez votre espace sans abonnement ni publicité.",newsKicker:"Les dernières nouvelles",newsTitle:"Quoi de neuf ici ?",newsSubtitle:"Nouveautés, améliorations et petites infos issues de notre fil d’actualités.",allUpdates:"Toutes les nouveautés",faqKicker:"Bon à savoir",faqTitle:"Quelques questions que vous vous posez peut-être.",faqSubtitle:"Nouveau ici ? Voici l’essentiel. La documentation va plus loin.",readDocs:"Lire la documentation",closingTitle:"Votre prochaine conversation préférée vous attend.",closingSubtitle:"Soyez vous-même. Invitez vos proches.",footerExplore:"Découvrir",footerResources:"Ressources",footerDevelopers:"Portail développeur",footerDocs:"Documentation",footerSupport:"Contacter le support",footerLegal:"Informations légales",footerTerms:"Conditions d’utilisation",footerPrivacy:"Confidentialité",footerGuidelines:"Règles de la communauté",footerThirdParties:"Services tiers",footerMade:"Pensé pour vos proches."},
+-          pt: {navFeatures:"Recursos",navStatus:"Status",createAccount:"Criar conta",signIn:"Entrar",openApp:"Abrir app",heroEyebrow:"CONVERSE COM SUA GENTE",heroTitle:'Converse com <span class="gradient-text">sua gente.</span>',heroLead:"Texto, voz, vídeo e conversas privadas em um só lugar. Grátis, direto no navegador.",pointChat:"Texto, voz e vídeo",pointPrivacy:"Mensagens privadas",pointFree:"Gratuito",featuresKicker:"Feito para estarem juntos",featuresTitle:"Tudo que faz um lugar parecer seu.",featuresSubtitle:"De mensagens rápidas a chamadas longas, o Dawgcord dá espaço para sua comunidade ser ela mesma.",featureChatTitle:"Conversas que fluem",featureChatBody:"Canais, mensagens diretas, respostas e reações para sua comunidade.",featureVoiceTitle:"Chegue quando quiser",featureVoiceBody:"Converse por voz e vídeo sem transformar um oi em um evento.",featurePrivateTitle:"Privacidade nos detalhes",featurePrivateBody:"Mensagens diretas têm criptografia de ponta a ponta.",featureFreeTitle:"Espaço para todos",featureFreeBody:"Personalize seu espaço sem assinaturas ou anúncios.",newsKicker:"Novidades da equipe",newsTitle:"O que há de novo?",newsSubtitle:"Atualizações, melhorias e pequenos detalhes do nosso feed de novidades.",allUpdates:"Todas as novidades",faqKicker:"Bom saber",faqTitle:"Algumas dúvidas que você pode ter.",faqSubtitle:"Chegou agora? Aqui vai o resumo. Consulte a documentação para saber mais.",readDocs:"Ler a documentação",closingTitle:"Sua próxima conversa favorita está esperando.",closingSubtitle:"Seja você. Traga sua gente.",footerExplore:"Explorar",footerResources:"Recursos",footerDevelopers:"Portal do desenvolvedor",footerDocs:"Documentação",footerSupport:"Falar com o suporte",footerLegal:"Legal",footerTerms:"Termos de serviço",footerPrivacy:"Privacidade",footerGuidelines:"Diretrizes da comunidade",footerThirdParties:"Serviços de terceiros",footerMade:"Feito para sua gente."}
++          en: {navDownload:"Download",downloadKicker:"Get the app",downloadTitle:"Download __INSTANCE_NAME__.",downloadSubtitle:"Apps for your computer and your phone, or keep using it right in your browser. Same account everywhere.",openBrowser:"Open in browser",allDownloads:"All downloads and install guides",otherPlatforms:"Other platforms",dl_windows:"Download for Windows",dl_macos:"Download for Mac",dl_linux:"Download for Linux",dl_android:"Download for Android",dl_ios:"Get it for iPhone & iPad",dl_web:"Open in your browser",skip:"Skip to content",navHome:"Home",navFeatures:"Features",navUpdates:"Updates",navStatus:"Status",createAccount:"Create account",signIn:"Sign in",openApp:"Open App",heroEyebrow:"CHAT WITH YOUR PEOPLE",heroTitle:'Chat with <span class="gradient-text">your people.</span>',heroLead:"Text, voice, video, and private conversations in one place. Free to use, right in your browser.",newsEmptyTitle:"The next chapter is coming soon",newsEmptyBody:"There aren't any public updates just yet. Check back soon for news from the team.",newsErrorTitle:"Updates couldn't load",newsErrorBody:"Please check back in a little while.",readArticle:"Read update",newsLabel:"DAWGCORD UPDATE",pointChat:"Text, voice & video",pointPrivacy:"Private DMs",pointFree:"Free to use",featuresKicker:"Made for being together",featuresTitle:"Everything that makes a place feel like yours.",featuresSubtitle:"From quick check-ins to hours-long calls, Dawgcord gives your community space to be itself.",featureChatTitle:"Conversations that flow",featureChatBody:"Channels, DMs, replies, reactions and the little in-jokes that make a community yours.",featureVoiceTitle:"Drop in, tune out",featureVoiceBody:"Hang out in voice and video without making a whole event out of saying hello.",featurePrivateTitle:"Privacy in the details",featurePrivateBody:"Direct messages are end-to-end encrypted, with controls that help you protect your conversations.",featureFreeTitle:"Room for everyone",featureFreeBody:"Make your space yours and enjoy the full experience without subscriptions or ads.",newsKicker:"Fresh from the team",newsTitle:"What's new around here?",newsSubtitle:"Product updates, improvements and little things worth knowing. Straight from our What's New feed.",allUpdates:"All updates",newsLoadingTitle:"Gathering the latest updates",newsLoadingBody:"The newest Dawgcord news will show up here.",newsEmptyTitle:"The next chapter is coming soon",newsEmptyBody:"There aren't any public updates just yet. Check back soon for news from the team.",newsErrorTitle:"Updates couldn't load",newsErrorBody:"Please check back in a little while.",readArticle:"Read update",faqKicker:"Good to know",faqTitle:"A few things you might be wondering.",faqSubtitle:"New here? Here's the quick version. You can always dig deeper in the docs.",readDocs:"Read the docs",closingTitle:"Your next favourite conversation is waiting.",closingSubtitle:"Come as you are. Bring your people.",footerBlurb:"A little corner of the internet for your people, made for the conversations that make a day better.",footerExplore:"Explore",footerResources:"Resources",footerDevelopers:"Developer Portal",footerSupport:"Contact support",footerLegal:"Legal",footerTerms:"Terms of Service",footerPrivacy:"Privacy Policy",footerGuidelines:"Community Guidelines",footerThirdParties:"Third-party services",footerMade:"Made for your people.",newsLabel:"DAWGCORD UPDATE",contactSupport:"Contact support"},
++          hu: {navDownload:"Letöltés",downloadKicker:"Töltsd le az appot",downloadTitle:"Töltsd le: __INSTANCE_NAME__.",downloadSubtitle:"Appok a gépedre és a telefonodra, vagy használd továbbra is a böngésződben. Mindenhol ugyanaz a fiók.",openBrowser:"Megnyitás böngészőben",allDownloads:"Minden letöltés és telepítési útmutató",otherPlatforms:"Más platformok",dl_windows:"Letöltés Windowsra",dl_macos:"Letöltés Macre",dl_linux:"Letöltés Linuxra",dl_android:"Letöltés Androidra",dl_ios:"iPhone-ra és iPadre",dl_web:"Megnyitás a böngészőben",skip:"Ugrás a tartalomhoz",navFeatures:"Funkciók",navUpdates:"Hírek",navStatus:"Állapot",createAccount:"Fiók létrehozása",signIn:"Bejelentkezés",openApp:"Alkalmazás megnyitása",heroEyebrow:"BESZÉLGESS A TIEIDDEL",heroTitle:'Beszélgess <span class="gradient-text">a tieiddel.</span>',heroLead:"Szöveg, hang, videó és privát beszélgetések egy helyen. Ingyen, közvetlenül a böngésződben.",pointChat:"Szöveg, hang és videó",pointPrivacy:"Privát üzenetek",pointFree:"Ingyen használható",featuresKicker:"Az együttlétre tervezve",featuresTitle:"Minden, amitől egy hely a sajátod lesz.",featuresSubtitle:"A gyors bejelentkezéstől a többórás hívásokig a Dawgcord teret ad a közösségednek.",featureChatTitle:"Gördülékeny beszélgetések",featureChatBody:"Csatornák, privát üzenetek, válaszok, reakciók és belsős poénok, amelyek a tiétekké teszik a közösséget.",featureVoiceTitle:"Csatlakozz, amikor jólesik",featureVoiceBody:"Beszélgess hangon vagy videón anélkül, hogy nagy ügyet kellene csinálni a köszönésből.",featurePrivateTitle:"Adatvédelem a részletekben",featurePrivateBody:"A privát üzenetek végpontok közötti titkosítást használnak, és eszközöket adnak a beszélgetéseid védelméhez.",featureFreeTitle:"Mindenkinek van hely",featureFreeBody:"Alakítsd a saját ízlésedre a teredet, előfizetés és reklámok nélkül.",newsKicker:"Friss hírek a csapattól",newsTitle:"Mi újság nálunk?",newsSubtitle:"Fejlesztések, újdonságok és apróságok, amelyeket érdemes ismerni — közvetlenül az Újdonságok feedből.",allUpdates:"Minden frissítés",newsLoadingTitle:"Legújabb hírek betöltése",newsLoadingBody:"A Dawgcord legfrissebb hírei itt jelennek meg.",newsEmptyTitle:"Hamarosan folytatjuk",newsEmptyBody:"Még nincs nyilvános frissítés. Nézz vissza később a csapat híreiért.",newsErrorTitle:"A frissítések nem tölthetők be",newsErrorBody:"Kérjük, próbáld újra később.",readArticle:"Frissítés megnyitása",faqKicker:"Jó tudni",faqTitle:"Néhány kérdés, ami felmerülhet benned.",faqSubtitle:"Új vagy itt? Itt a rövid változat. A dokumentációban részletesebben is olvashatsz.",readDocs:"Dokumentáció",closingTitle:"A következő kedvenc beszélgetésed már vár.",closingSubtitle:"Légy önmagad. Hozd a barátaidat is.",footerBlurb:"Egy kis online hely a tieidnek, azokért a beszélgetésekért, amelyek jobbá teszik a napot.",footerExplore:"Felfedezés",footerResources:"Források",footerDevelopers:"Fejlesztői portál",footerSupport:"Ügyfélszolgálat",footerLegal:"Jogi tudnivalók",footerTerms:"Felhasználási feltételek",footerPrivacy:"Adatvédelmi irányelvek",footerGuidelines:"Közösségi irányelvek",footerThirdParties:"Harmadik fél szolgáltatások",footerMade:"A ti közösségeteknek készült.",newsLabel:"DAWGCORD-FRISSÍTÉS",contactSupport:"Ügyfélszolgálat"},
++          de: {navDownload:"Download",downloadKicker:"Hol dir die App",downloadTitle:"__INSTANCE_NAME__ herunterladen.",downloadSubtitle:"Apps für Computer und Handy, oder einfach weiter im Browser. Überall dasselbe Konto.",openBrowser:"Im Browser öffnen",allDownloads:"Alle Downloads und Anleitungen",otherPlatforms:"Andere Plattformen",dl_windows:"Für Windows herunterladen",dl_macos:"Für Mac herunterladen",dl_linux:"Für Linux herunterladen",dl_android:"Für Android herunterladen",dl_ios:"Für iPhone & iPad",dl_web:"Im Browser öffnen",navFeatures:"Funktionen",navStatus:"Status",createAccount:"Konto erstellen",signIn:"Anmelden",openApp:"App öffnen",heroEyebrow:"CHATTET MIT EUREN LEUTEN",heroTitle:'Chatte mit <span class="gradient-text">deinen Leuten.</span>',heroLead:"Text, Sprache, Video und private Gespräche an einem Ort. Kostenlos und direkt im Browser.",pointChat:"Text, Sprache & Video",pointPrivacy:"Private Nachrichten",pointFree:"Kostenlos",featuresKicker:"Gemeinsam sein",featuresTitle:"Alles, was einen Ort zu deinem macht.",featuresSubtitle:"Von kurzen Updates bis zu stundenlangen Gesprächen — Dawgcord gibt deiner Community Raum.",featureChatTitle:"Gespräche im Fluss",featureChatBody:"Kanäle, DMs, Antworten und Reaktionen für eure Community.",featureVoiceTitle:"Einfach dazukommen",featureVoiceBody:"Triff dich per Sprache und Video, ohne lange planen zu müssen.",featurePrivateTitle:"Privatsphäre im Detail",featurePrivateBody:"Direktnachrichten sind Ende-zu-Ende-verschlüsselt.",featureFreeTitle:"Platz für alle",featureFreeBody:"Gestalte deinen Bereich ganz ohne Abos oder Werbung.",newsKicker:"Neu vom Team",newsTitle:"Was gibt's Neues?",newsSubtitle:"Updates, Verbesserungen und kleine Neuigkeiten aus unserem What's-New-Feed.",allUpdates:"Alle Updates",faqKicker:"Gut zu wissen",faqTitle:"Ein paar Fragen, die du vielleicht hast.",faqSubtitle:"Neu hier? Hier das Wichtigste. Mehr findest du in der Dokumentation.",readDocs:"Dokumentation",closingTitle:"Dein nächstes Lieblingsgespräch wartet schon.",closingSubtitle:"Sei du selbst. Bring deine Leute mit.",footerExplore:"Entdecken",footerResources:"Ressourcen",footerDevelopers:"Entwicklerportal",footerDocs:"Dokumentation",footerSupport:"Support kontaktieren",footerLegal:"Rechtliches",footerTerms:"Nutzungsbedingungen",footerPrivacy:"Datenschutz",footerGuidelines:"Community-Richtlinien",footerThirdParties:"Drittanbieter",footerMade:"Für eure Leute gemacht."},
++          es: {navDownload:"Descargar",downloadKicker:"Consigue la app",downloadTitle:"Descarga __INSTANCE_NAME__.",downloadSubtitle:"Apps para tu ordenador y tu móvil, o sigue usándolo en el navegador. La misma cuenta en todas partes.",openBrowser:"Abrir en el navegador",allDownloads:"Todas las descargas y guías",otherPlatforms:"Otras plataformas",dl_windows:"Descargar para Windows",dl_macos:"Descargar para Mac",dl_linux:"Descargar para Linux",dl_android:"Descargar para Android",dl_ios:"Para iPhone y iPad",dl_web:"Abrir en el navegador",navFeatures:"Funciones",navStatus:"Estado",createAccount:"Crear cuenta",signIn:"Iniciar sesión",openApp:"Abrir la app",heroEyebrow:"CHATEA CON TU GENTE",heroTitle:'Habla con <span class="gradient-text">tu gente.</span>',heroLead:"Texto, voz, vídeo y conversaciones privadas en un solo lugar. Gratis y desde tu navegador.",pointChat:"Texto, voz y vídeo",pointPrivacy:"Mensajes privados",pointFree:"Gratis",featuresKicker:"Hecho para compartir",featuresTitle:"Todo lo que hace que un lugar sea tuyo.",featuresSubtitle:"Desde mensajes rápidos hasta llamadas largas, Dawgcord le da espacio a tu comunidad.",featureChatTitle:"Conversaciones que fluyen",featureChatBody:"Canales, mensajes directos, respuestas y reacciones para vuestra comunidad.",featureVoiceTitle:"Entra cuando quieras",featureVoiceBody:"Pasa el rato por voz y vídeo sin convertir un saludo en un evento.",featurePrivateTitle:"Privacidad en los detalles",featurePrivateBody:"Los mensajes directos están cifrados de extremo a extremo.",featureFreeTitle:"Un lugar para todos",featureFreeBody:"Personaliza tu espacio sin suscripciones ni anuncios.",newsKicker:"Novedades del equipo",newsTitle:"¿Qué hay de nuevo?",newsSubtitle:"Actualizaciones, mejoras y pequeñas noticias de nuestro feed de novedades.",allUpdates:"Todas las novedades",faqKicker:"Conviene saberlo",faqTitle:"Algunas preguntas que quizá tengas.",faqSubtitle:"¿Eres nuevo? Aquí tienes lo esencial. Consulta la documentación para más detalles.",readDocs:"Leer la documentación",closingTitle:"Tu próxima conversación favorita te espera.",closingSubtitle:"Sé tú mismo. Trae a tu gente.",footerExplore:"Explorar",footerResources:"Recursos",footerDevelopers:"Portal para desarrolladores",footerDocs:"Documentación",footerSupport:"Contactar soporte",footerLegal:"Legal",footerTerms:"Términos del servicio",footerPrivacy:"Privacidad",footerGuidelines:"Normas de la comunidad",footerThirdParties:"Servicios de terceros",footerMade:"Hecho para vuestra gente."},
++          fr: {navDownload:"Télécharger",downloadKicker:"Obtenir l’application",downloadTitle:"Téléchargez __INSTANCE_NAME__.",downloadSubtitle:"Des applications pour votre ordinateur et votre téléphone, ou continuez dans votre navigateur. Le même compte partout.",openBrowser:"Ouvrir dans le navigateur",allDownloads:"Tous les téléchargements et guides",otherPlatforms:"Autres plateformes",dl_windows:"Télécharger pour Windows",dl_macos:"Télécharger pour Mac",dl_linux:"Télécharger pour Linux",dl_android:"Télécharger pour Android",dl_ios:"Pour iPhone et iPad",dl_web:"Ouvrir dans le navigateur",navFeatures:"Fonctionnalités",navStatus:"État du service",createAccount:"Créer un compte",signIn:"Se connecter",openApp:"Ouvrir l’application",heroEyebrow:"DISCUTEZ AVEC VOS PROCHES",heroTitle:'Discutez avec <span class="gradient-text">vos proches.</span>',heroLead:"Messages, voix, vidéo et conversations privées au même endroit. Gratuit, directement dans votre navigateur.",pointChat:"Texte, voix et vidéo",pointPrivacy:"Messages privés",pointFree:"Gratuit",featuresKicker:"Fait pour être ensemble",featuresTitle:"Tout ce qui fait qu’un endroit vous ressemble.",featuresSubtitle:"Des petits messages aux appels qui durent des heures, Dawgcord laisse votre communauté vivre.",featureChatTitle:"Des conversations naturelles",featureChatBody:"Salons, messages privés, réponses et réactions pour votre communauté.",featureVoiceTitle:"Rejoignez quand vous voulez",featureVoiceBody:"Retrouvez-vous en voix et en vidéo sans organiser tout un événement.",featurePrivateTitle:"La confidentialité au quotidien",featurePrivateBody:"Les messages directs sont chiffrés de bout en bout.",featureFreeTitle:"De la place pour chacun",featureFreeBody:"Personnalisez votre espace sans abonnement ni publicité.",newsKicker:"Les dernières nouvelles",newsTitle:"Quoi de neuf ici ?",newsSubtitle:"Nouveautés, améliorations et petites infos issues de notre fil d’actualités.",allUpdates:"Toutes les nouveautés",faqKicker:"Bon à savoir",faqTitle:"Quelques questions que vous vous posez peut-être.",faqSubtitle:"Nouveau ici ? Voici l’essentiel. La documentation va plus loin.",readDocs:"Lire la documentation",closingTitle:"Votre prochaine conversation préférée vous attend.",closingSubtitle:"Soyez vous-même. Invitez vos proches.",footerExplore:"Découvrir",footerResources:"Ressources",footerDevelopers:"Portail développeur",footerDocs:"Documentation",footerSupport:"Contacter le support",footerLegal:"Informations légales",footerTerms:"Conditions d’utilisation",footerPrivacy:"Confidentialité",footerGuidelines:"Règles de la communauté",footerThirdParties:"Services tiers",footerMade:"Pensé pour vos proches."},
++          pt: {navDownload:"Baixar",downloadKicker:"Baixe o app",downloadTitle:"Baixe o __INSTANCE_NAME__.",downloadSubtitle:"Apps para o computador e o celular, ou continue usando no navegador. A mesma conta em todo lugar.",openBrowser:"Abrir no navegador",allDownloads:"Todos os downloads e guias",otherPlatforms:"Outras plataformas",dl_windows:"Baixar para Windows",dl_macos:"Baixar para Mac",dl_linux:"Baixar para Linux",dl_android:"Baixar para Android",dl_ios:"Para iPhone e iPad",dl_web:"Abrir no navegador",navFeatures:"Recursos",navStatus:"Status",createAccount:"Criar conta",signIn:"Entrar",openApp:"Abrir app",heroEyebrow:"CONVERSE COM SUA GENTE",heroTitle:'Converse com <span class="gradient-text">sua gente.</span>',heroLead:"Texto, voz, vídeo e conversas privadas em um só lugar. Grátis, direto no navegador.",pointChat:"Texto, voz e vídeo",pointPrivacy:"Mensagens privadas",pointFree:"Gratuito",featuresKicker:"Feito para estarem juntos",featuresTitle:"Tudo que faz um lugar parecer seu.",featuresSubtitle:"De mensagens rápidas a chamadas longas, o Dawgcord dá espaço para sua comunidade ser ela mesma.",featureChatTitle:"Conversas que fluem",featureChatBody:"Canais, mensagens diretas, respostas e reações para sua comunidade.",featureVoiceTitle:"Chegue quando quiser",featureVoiceBody:"Converse por voz e vídeo sem transformar um oi em um evento.",featurePrivateTitle:"Privacidade nos detalhes",featurePrivateBody:"Mensagens diretas têm criptografia de ponta a ponta.",featureFreeTitle:"Espaço para todos",featureFreeBody:"Personalize seu espaço sem assinaturas ou anúncios.",newsKicker:"Novidades da equipe",newsTitle:"O que há de novo?",newsSubtitle:"Atualizações, melhorias e pequenos detalhes do nosso feed de novidades.",allUpdates:"Todas as novidades",faqKicker:"Bom saber",faqTitle:"Algumas dúvidas que você pode ter.",faqSubtitle:"Chegou agora? Aqui vai o resumo. Consulte a documentação para saber mais.",readDocs:"Ler a documentação",closingTitle:"Sua próxima conversa favorita está esperando.",closingSubtitle:"Seja você. Traga sua gente.",footerExplore:"Explorar",footerResources:"Recursos",footerDevelopers:"Portal do desenvolvedor",footerDocs:"Documentação",footerSupport:"Falar com o suporte",footerLegal:"Legal",footerTerms:"Termos de serviço",footerPrivacy:"Privacidade",footerGuidelines:"Diretrizes da comunidade",footerThirdParties:"Serviços de terceiros",footerMade:"Feito para sua gente."}
+         };
+         const select = document.getElementById("language-select");
+         const applyLanguage = (lang) => {
+@@ -311,6 +350,20 @@
+         } else refreshAuthActions(false);
+ 
+         document.getElementById("year").textContent = new Date().getFullYear();
++        if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) {
++          const ipad = document.querySelector('.download-platforms [data-platform="ios"]');
++          if (ipad) document.querySelectorAll("[data-download-primary]").forEach((button) => {
++            button.setAttribute("href", ipad.getAttribute("href"));
++            button.removeAttribute("download");
++            const label = button.querySelector("[data-i18n]");
++            if (label) { label.dataset.i18n = "dl_ios"; label.innerHTML = (dictionaries[select.value] || dictionaries.en).dl_ios || dictionaries.en.dl_ios; }
++            const icon = button.querySelector("svg");
++            const ipadIcon = ipad.querySelector("svg");
++            if (icon && ipadIcon) icon.replaceWith(ipadIcon.cloneNode(true));
++          });
++          document.querySelectorAll(".download-platforms [data-current]").forEach((a) => a.removeAttribute("data-current"));
++          if (ipad) ipad.setAttribute("data-current", "");
++        }
+       })();
+     </script>
+ 
+diff --git a/scripts/tests/release-downloads.test.cjs b/scripts/tests/release-downloads.test.cjs
+index 0a83eb2..13851fe 100644
+--- a/scripts/tests/release-downloads.test.cjs
++++ b/scripts/tests/release-downloads.test.cjs
+@@ -27,9 +27,18 @@ async function server({ loadingSvg = null } = {}) {
+     fs.writeFileSync(path.join(os.tmpdir(), "outside-releases.txt"), "nope");
+     const previous = process.env.RELEASES_DIR;
+     process.env.RELEASES_DIR = dir;
++    const releases = loadModule("src/util/util/Releases.ts", { "./Constants": { ASSETS_FOLDER: "/nonexistent" } }, { process });
+     const route = loadModule(
+         "src/api/routes_toplevel/download.ts",
+-        { express, "@spacebar/util": { ASSETS_FOLDER: "/nonexistent", Config: { get: () => ({ client: { loadingSvg } }) } } },
++        {
++            express,
++            "@spacebar/util": {
++                ...releases,
++                PUBLIC_ASSETS_FOLDER: path.join(__dirname, "..", "..", "assets", "public"),
++                brandPage: (html) => html.replaceAll("__INSTANCE_NAME__", "Dawgcord").replaceAll("__INSTANCE_ICON__", ""),
++                Config: { get: () => ({ client: { loadingSvg } }) },
++            },
++        },
+         { process },
+     );
+     if (previous === undefined) delete process.env.RELEASES_DIR;
+@@ -91,18 +100,44 @@ test("the download page lists what is published and nothing else", async () => {
+         assert.equal(page.status, 200);
+         assert.match(page.headers.get("content-type"), /^text\/html/);
+         assert.match(page.headers.get("content-security-policy"), /default-src 'none'/);
++        assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
+         const html = await page.text();
+-        assert.match(html, /href="win\/DawgCord-3\.0\.1-setup\.exe"/);
+-        assert.match(html, /href="linux\/DawgCord-3\.0\.1\.AppImage"/);
++        assert.match(html, /href="win\/DawgCord-3\.0\.1-setup\.exe" download/);
++        assert.match(html, /href="linux\/DawgCord-3\.0\.1\.AppImage" download/);
+         assert.match(html, /href="linux\/dawgcord\.flatpakrepo"/);
+-        assert.match(html, /href="android\/dawgcord-2\.apk"/);
+-        assert.match(html, /Windows <small>3\.0\.1<\/small>/);
+-        assert.match(html, /Android <small>3\.1\.0&#60;script&#62;<\/small>/);
+-        assert.match(html, /iPhone &#38; iPad <small>3\.0\.0<\/small>/);
++        assert.match(html, /href="android\/dawgcord-2\.apk" download/);
++        assert.match(html, /<span data-i18n="version">Version<\/span> 3\.0\.1/);
++        assert.match(html, /3\.1\.0&#60;script&#62;/);
+         assert.match(html, /href="ios\/DawgCord-3\.0\.0\.ipa" download/);
+-        assert.match(html, /href="ios\/altstore\.json">/);
+-        assert.doesNotMatch(html, /Missing|outside-releases|<script>/);
+-        assert.doesNotMatch(html, /macOS/);
++        assert.match(html, /sidestore:\/\/source\?url=http%3A%2F%2F127\.0\.0\.1%3A\d+%2Fdownload%2Fios%2Faltstore\.json/);
++        assert.match(html, /altstore:\/\/source\?url=/);
++        assert.match(html, /<script src="\/assets\/download\.js" defer><\/script>/);
++        assert.doesNotMatch(html, /Missing|outside-releases|<script>|__[A-Z_]+__/);
++        assert.match(html, /<article class="card" id="macos"><span class="os-icon">|<article class="card" id="macos">/);
++        assert.match(html, /id="macos">.*?data-i18n="notYet"/s);
++    } finally {
++        await close();
++    }
++});
++
++test("the big button offers the visitor's own platform", async () => {
++    const { base, close } = await server();
++    try {
++        const as = async (ua) => (await fetch(`${base}/`, { headers: { "user-agent": ua } })).text();
++        const windows = await as("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141 Safari/537.36");
++        assert.match(windows, /id="primary" href="win\/DawgCord-3\.0\.1-setup\.exe" download>/);
++        assert.match(windows, /Download for Windows/);
++        assert.match(windows, /<article class="card" id="windows" data-current>/);
++        const android = await as("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/141 Mobile Safari/537.36");
++        assert.match(android, /id="primary" href="android\/dawgcord-2\.apk" download>/);
++        const linux = await as("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/141 Safari/537.36");
++        assert.match(linux, /id="primary" href="linux\/DawgCord-3\.0\.1\.AppImage" download>/);
++        const iphone = await as("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148");
++        assert.match(iphone, /id="primary" href="\/docs\/install\/ios">/);
++        const mac = await as("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15");
++        assert.match(mac, /id="primary" href="\/app">/);
++        const chromebook = await as("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/141 Safari/537.36");
++        assert.match(chromebook, /id="primary" href="\/app">/);
+     } finally {
+         await close();
+     }
+diff --git a/src/api/routes_toplevel/download.ts b/src/api/routes_toplevel/download.ts
+index 8fb6ef1..969f551 100644
+--- a/src/api/routes_toplevel/download.ts
++++ b/src/api/routes_toplevel/download.ts
+@@ -2,17 +2,27 @@
+ import fs from "node:fs";
+ import path from "node:path";
+ import express, { Request, Response, Router } from "express";
+-import { ASSETS_FOLDER, Config } from "@spacebar/util";
++import {
++    availableReleases,
++    brandPage,
++    Config,
++    detectPlatform,
++    DOWNLOAD_ARROW,
++    formatSize,
++    GUIDE_ARROW,
++    PLATFORM_ICONS as ICONS,
++    PLATFORM_INFO as INFO,
++    PLATFORM_ORDER,
++    Platform,
++    primaryFor,
++    PUBLIC_ASSETS_FOLDER,
++    Release,
++    releasesFolder,
++} from "@spacebar/util";
+ 
+ const router = Router({ mergeParams: true });
+ 
+-const defaultFolder = () => {
+-    const folder = path.join(ASSETS_FOLDER, "..", "installation-files");
+-    const legacy = path.join(ASSETS_FOLDER, "releases");
+-    return !fs.existsSync(folder) && fs.existsSync(legacy) ? legacy : folder;
+-};
+-
+-export const RELEASES_FOLDER = path.resolve(process.env.RELEASES_DIR || defaultFolder());
++export const RELEASES_FOLDER = releasesFolder();
+ 
+ const MANIFEST = /\.(json|ya?ml|sig|blockmap)$/i;
+ const TYPES: Record<string, string> = {
+@@ -31,6 +41,7 @@ const TYPES: Record<string, string> = {
+     ".json": "application/json; charset=utf-8",
+     ".sig": "text/plain; charset=utf-8",
+     ".blockmap": "application/octet-stream",
++    ".flatpakrepo": "application/vnd.flatpak.repo",
+ };
+ 
+ export const releaseHeaders = (res: Response, file: string) => {
+@@ -45,95 +56,97 @@ export const releaseHeaders = (res: Response, file: string) => {
+     }
+ };
+ 
+-const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/;
+-
+ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+ 
+-const readRelease = (file: string) => {
+-    try {
+-        return fs.readFileSync(path.join(RELEASES_FOLDER, file), "utf8");
+-    } catch {
+-        return null;
+-    }
++const href = (file: string) => escapeHtml(encodeURI(file));
++
++const SHORT: Record<string, string> = {
++    exe: "Installer (.exe)",
++    zip: "ZIP archive",
++    dmg: "Disk image (.dmg)",
++    appimage: "AppImage",
++    deb: ".deb package (Ubuntu, Debian, Mint)",
++    rpm: ".rpm package (Fedora, openSUSE)",
++    tar: ".tar.gz archive",
++    flatpak: "Flatpak repository",
++    "flatpak-bundle": "Flatpak bundle",
++    apk: "APK",
++    ipa: "Download the IPA",
+ };
+ 
+-const listedFile = (folder: string, file: string | undefined) =>
+-    file && SAFE_FILE.test(file) && fs.existsSync(path.join(RELEASES_FOLDER, folder, file)) ? `${folder}/${file}` : null;
+-
+-type Download = { platform: string; version: string; files: { label: string; href: string; open?: boolean }[] };
+-
+-const PLATFORMS: Record<string, string> = { win: "Windows", macos: "macOS", linux: "Linux" };
+-
+-const desktopDownloads = (): Download[] => {
+-    const text = readRelease("latest.yml");
+-    const version = text?.match(/^version:\s*['"]?([^'"\s]+)/m)?.[1];
+-    if (!text || !version) return [];
+-    const byFolder = new Map<string, { label: string; href: string }[]>();
+-    for (const [, folder, file] of text.matchAll(/^\s*file:\s*['"]?(win|macos|linux)\/([^'"\s/]+)['"]?\s*$/gm)) {
+-        const href = listedFile(folder, file);
+-        if (!href) continue;
+-        const list = byFolder.get(folder) ?? [];
+-        if (!list.some((entry) => entry.href === href)) list.push({ label: describe(file), href });
+-        byFolder.set(folder, list);
+-    }
+-    if (fs.existsSync(path.join(RELEASES_FOLDER, "linux", "dawgcord.flatpakrepo")))
+-        byFolder.set("linux", [
+-            ...(byFolder.get("linux") ?? []),
+-            { label: "Flatpak repository (add it once, then update with flatpak update)", href: "linux/dawgcord.flatpakrepo" },
+-        ]);
+-    return Object.entries(PLATFORMS).flatMap(([folder, platform]) => (byFolder.get(folder)?.length ? [{ platform, version, files: byFolder.get(folder)! }] : []));
++const fileLabel = (file: Release["files"][number]) => {
++    const arch = /arm64|aarch64/i.test(file.href) ? " (ARM)" : "";
++    return (SHORT[file.kind] ?? file.label) + arch;
+ };
+ 
+-const androidDownload = (): Download | null => {
+-    try {
+-        const manifest = JSON.parse(readRelease("android/latest.json") ?? "null");
+-        const href = listedFile("android", manifest?.apk);
+-        return href ? { platform: "Android", version: String(manifest.versionName ?? manifest.versionCode), files: [{ label: "APK", href }] } : null;
+-    } catch {
+-        return null;
+-    }
++const fileButton = (file: Release["files"][number], primary: boolean) => {
++    const size = formatSize(file.size);
++    return `<a class="button ${primary ? "button-primary" : "button-secondary"}" href="${href(file.href)}"${file.open ? "" : " download"}><span>${escapeHtml(fileLabel(file))}</span>${size ? `<span class="size">${size}</span>` : DOWNLOAD_ARROW}</a>`;
+ };
+ 
+-const iosDownload = (): Download | null => {
+-    try {
+-        const manifest = JSON.parse(readRelease("ios/latest.json") ?? "null");
+-        const href = listedFile("ios", manifest?.ipa);
+-        if (!href) return null;
+-        const files: Download["files"] = [{ label: "IPA (install it with SideStore, AltStore or Sideloadly)", href }];
+-        if (listedFile("ios", "altstore.json")) files.push({ label: "Source for SideStore and AltStore (add it there to get updates)", href: "ios/altstore.json", open: true });
+-        return { platform: "iPhone & iPad", version: String(manifest.version ?? manifest.build), files };
+-    } catch {
+-        return null;
++const card = (platform: Platform, releases: Release[], current: Platform, origin: string) => {
++    const info = INFO[platform];
++    const release = releases.find((r) => r.id === platform);
++    const isCurrent = platform === current;
++    const head = `<div class="card-head"><span class="os-icon">${ICONS[platform]}</span><div><h3 data-i18n="${info.i18n}">${escapeHtml(info.name)}</h3><p class="meta">${release ? `<span data-i18n="version">Version</span> ${escapeHtml(release.version)} · ` : ""}<span data-i18n="${info.i18n}Req">${escapeHtml(info.requirement)}</span></p></div></div>`;
++    const tag = isCurrent ? `<span class="tag" data-i18n="yourDevice">Your device</span>` : "";
++    const description = `<p class="desc" data-i18n="${info.i18n}Desc">${escapeHtml(info.description)}</p>`;
++    const guide = `<a class="guide" href="${info.guide}"><span data-i18n="${platform === "web" ? "allGuides" : "guide"}">${platform === "web" ? "Which one do I need?" : "Step-by-step guide"}</span>${GUIDE_ARROW}</a>`;
++    let body: string;
++    if (platform === "web") {
++        body = `<div class="files"><a class="button button-primary" href="/app"><span data-i18n="openBrowser">Open in browser</span>${GUIDE_ARROW}</a></div>`;
++    } else if (!release) {
++        body = `<p class="soon" data-i18n="notYet">Not available yet. The browser works in the meantime.</p>`;
++    } else if (platform === "ios") {
++        const ipa = release.files.find((f) => f.kind === "ipa");
++        const source = release.files.find((f) => f.kind === "source");
++        const sourceUrl = source ? `${origin}/download/${source.href}` : null;
++        body = `<div class="files">${
++            sourceUrl
++                ? `<a class="button button-primary" href="sidestore://source?url=${encodeURIComponent(sourceUrl)}"><span data-i18n="addSideStore">Add to SideStore</span>${GUIDE_ARROW}</a><a class="button button-secondary" href="altstore://source?url=${encodeURIComponent(sourceUrl)}"><span data-i18n="addAltStore">Add to AltStore</span>${GUIDE_ARROW}</a>`
++                : ""
++        }${ipa ? fileButton(ipa, !sourceUrl) : ""}</div>${sourceUrl ? `<div class="other"><a href="${href(source!.href)}"><span data-i18n="sourceLink">Source address</span></a></div>` : ""}`;
++    } else {
++        const [first, ...rest] = release.files;
++        body = `<div class="files">${fileButton(first, true)}${rest
++            .slice(0, 1)
++            .map((f) => fileButton(f, false))
++            .join("")}</div>${
++            rest.length > 1
++                ? `<div class="other">${rest
++                      .slice(1)
++                      .map((f) => `<a href="${href(f.href)}"${f.open ? "" : " download"}>${escapeHtml(fileLabel(f))}</a>`)
++                      .join("")}</div>`
++                : ""
++        }`;
+     }
++    return `<article class="card" id="${platform}"${isCurrent ? " data-current" : ""}>${tag}${head}${description}${body}${guide}</article>`;
+ };
+ 
+-const describe = (file: string) => {
+-    const lower = file.toLowerCase();
+-    const arch = /arm64|aarch64/.test(lower) ? " (ARM)" : /universal/.test(lower) ? " (Intel and Apple silicon)" : "";
+-    if (lower.endsWith(".exe")) return `Installer${arch}`;
+-    if (lower.endsWith(".dmg")) return `Disk image (Intel and Apple silicon)`;
+-    if (lower.endsWith(".zip")) return `ZIP (used for automatic updates)${arch}`;
+-    if (lower.endsWith(".appimage")) return `AppImage${arch}`;
+-    if (lower.endsWith(".deb")) return `Debian/Ubuntu package${arch}`;
+-    if (lower.endsWith(".rpm")) return `RPM package${arch}`;
+-    if (lower.endsWith(".tar.gz")) return `Archive${arch}`;
+-    if (lower.endsWith(".flatpak")) return "Flatpak bundle";
+-    return file;
+-};
+-
+-export const downloadPage = () => {
+-    const downloads = [...desktopDownloads(), androidDownload(), iosDownload()].filter((entry): entry is Download => !!entry);
+-    const sections = downloads.length
+-        ? downloads
+-              .map(
+-                  (d) =>
+-                      `<section><h2>${escapeHtml(d.platform)} <small>${escapeHtml(d.version)}</small></h2><ul>${d.files
+-                          .map((f) => `<li><a href="${escapeHtml(encodeURI(f.href))}"${f.open ? "" : " download"}>${escapeHtml(f.label)}</a> <code>${escapeHtml(path.basename(f.href))}</code></li>`)
+-                          .join("")}</ul></section>`,
+-              )
+-              .join("")
+-        : "<p>No downloads are published yet.</p>";
+-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Download Dawgcord</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;background:#1e1f22;color:#dbdee1}a{color:#00a8fc}h1{color:#fff}h2{color:#fff;margin-top:28px}small{color:#949ba4;font-weight:400}code{color:#949ba4;font-size:13px}ul{padding-left:20px}</style></head><body><h1>Download Dawgcord</h1><p>Not sure which one you need, or how to install it? <a href="/docs/install/download">Step-by-step guides for Windows, Mac, Linux, Android, iPhone and iPad</a>.</p>${sections}<p><a href="/app">Open Dawgcord in your browser</a></p></body></html>`;
++const pill = (platform: Platform, current: Platform) =>
++    `<a class="pill" href="#${platform}"${platform === current ? " data-current" : ""}>${ICONS[platform]}<span data-i18n="${INFO[platform].i18n}">${escapeHtml(INFO[platform].name)}</span></a>`;
++
++export const downloadPage = (current: Platform = "web", origin = "") => {
++    const releases = availableReleases(RELEASES_FOLDER);
++    const primary = primaryFor(current, releases);
++    const template = fs.readFileSync(path.join(PUBLIC_ASSETS_FOLDER, "download.html"), "utf8");
++    const primaryHtml = `${ICONS[primary.platform]}<span>${escapeHtml(primary.label)}</span>${primary.download ? DOWNLOAD_ARROW : GUIDE_ARROW}`;
++    const json = JSON.stringify({
++        current,
++        releases: releases.map((r) => ({ id: r.id, version: r.version, files: r.files.map((f) => ({ kind: f.kind, href: f.href, size: f.size, open: !!f.open })) })),
++    }).replace(/</g, "\\u003c");
++    return brandPage(
++        template
++            .replace("__PRIMARY_HREF__", escapeHtml(primary.href.startsWith("/") ? primary.href : encodeURI(primary.href)))
++            .replace("__PRIMARY_DOWNLOAD__", primary.download ? " download" : "")
++            .replace("__PRIMARY__", primaryHtml)
++            .replace("__PRIMARY_NOTE__", escapeHtml(primary.note))
++            .replace("__SECONDARY_HIDDEN__", primary.platform === "web" ? " hidden" : "")
++            .replace("__PILLS__", PLATFORM_ORDER.map((p) => pill(p, current)).join(""))
++            .replace("__CARDS__", PLATFORM_ORDER.map((p) => card(p, releases, current, origin)).join(""))
++            .replace("__RELEASES_JSON__", json)
++            .replace("<script>__SCRIPT__</script>", `<script src="/assets/download.js" defer></script>`),
++    );
+ };
+ 
+ router.get("/loading.svg", (_req: Request, res: Response) => {
+@@ -148,10 +161,18 @@ router.get("/loading.svg", (_req: Request, res: Response) => {
+ router.get("/", (req: Request, res: Response) => {
+     const [pathname, query] = req.originalUrl.split("?");
+     if (!pathname.endsWith("/")) return res.redirect(301, `${pathname}/${query ? `?${query}` : ""}`);
++    const platform = detectPlatform(req.get("user-agent") ?? "", req.get("sec-ch-ua-platform") ?? "");
++    const host = req.get("host") ?? "";
++    const origin = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${req.secure || req.get("x-forwarded-proto") === "https" ? "https" : "http"}://${host}` : "";
+     res.set("Cache-Control", "no-cache");
++    res.set("Vary", "User-Agent, Sec-CH-UA-Platform");
++    res.set("Accept-CH", "Sec-CH-UA-Platform");
+     res.set("X-Content-Type-Options", "nosniff");
+-    res.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+-    res.type("html").send(downloadPage());
++    res.set(
++        "Content-Security-Policy",
++        "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data: https:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
++    );
++    res.type("html").send(downloadPage(platform, origin));
+ });
+ 
+ router.use(
+diff --git a/src/api/routes_toplevel/index.ts b/src/api/routes_toplevel/index.ts
+index 44cd7b0..3a37396 100644
+--- a/src/api/routes_toplevel/index.ts
++++ b/src/api/routes_toplevel/index.ts
+@@ -12,7 +12,9 @@ router.get(
+     }),
+     (req: Request, res: Response) => {
+         res.set("Cache-Control", "no-cache");
+-        return res.type("html").send(homePage());
++        res.set("Vary", "User-Agent, Sec-CH-UA-Platform");
++        res.set("Accept-CH", "Sec-CH-UA-Platform");
++        return res.type("html").send(homePage(req.get("user-agent") ?? "", req.get("sec-ch-ua-platform") ?? ""));
+     },
+ );
+ 
+diff --git a/src/bundle/Server.ts b/src/bundle/Server.ts
+index 58cd1b7..d848b0f 100644
+--- a/src/bundle/Server.ts
++++ b/src/bundle/Server.ts
+@@ -74,7 +74,14 @@ async function main() {
+         );
+     }
+ 
+-    app.get("/", (req, res) => res.set("Cache-Control", "no-cache").type("html").send(homePage()));
++    app.get("/", (req, res) =>
++        res
++            .set("Cache-Control", "no-cache")
++            .set("Vary", "User-Agent, Sec-CH-UA-Platform")
++            .set("Accept-CH", "Sec-CH-UA-Platform")
++            .type("html")
++            .send(homePage(req.get("user-agent") ?? "", req.get("sec-ch-ua-platform") ?? "")),
++    );
+ 
+     await clearCallStateOnStartup();
+     await new Promise((resolve) => void server.listen({ port }, () => resolve(undefined)));
+diff --git a/src/util/util/HomePage.ts b/src/util/util/HomePage.ts
+index 5b710d3..942535b 100644
+--- a/src/util/util/HomePage.ts
++++ b/src/util/util/HomePage.ts
+@@ -4,10 +4,39 @@ import path from "node:path";
+ import { Config } from "./Config";
+ import { PUBLIC_ASSETS_FOLDER } from "./Constants";
+ import { brandPage, instanceName } from "./Branding";
++import { availableReleases, detectPlatform, DOWNLOAD_ARROW, GUIDE_ARROW, Platform, PLATFORM_ICONS, primaryFor, Release } from "./Releases";
+ 
+ const escapeHtml = (text: string) => text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+ 
+-export const homePage = () => {
++const linkHref = (href: string) => escapeHtml(href.startsWith("/") ? href : `/download/${encodeURI(href)}`);
++
++const platformLinks = (releases: Release[], current: Platform) => {
++    const links: string[] = [];
++    const add = (platform: Platform, href: string, label: string, download: boolean) =>
++        links.push(
++            `<a href="${linkHref(href)}"${download ? " download" : ""}${platform === current ? " data-current" : ""} data-platform="${platform}">${PLATFORM_ICONS[platform]}<span>${escapeHtml(label)}</span></a>`,
++        );
++    const find = (id: Platform) => releases.find((r) => r.id === id);
++    const windows = find("windows");
++    if (windows) add("windows", windows.files[0].href, "Windows", true);
++    const mac = find("macos")?.files.find((f) => f.kind === "dmg");
++    if (mac) add("macos", mac.href, "macOS", true);
++    const linux = find("linux");
++    for (const [kind, label] of [
++        ["appimage", "Linux AppImage"],
++        ["flatpak", "Linux Flatpak"],
++        ["deb", "Linux .deb"],
++    ]) {
++        const file = linux?.files.find((f) => f.kind === kind);
++        if (file) add("linux", file.href, label, !file.open);
++    }
++    const android = find("android");
++    if (android) add("android", android.files[0].href, "Android", true);
++    if (find("ios")) add("ios", "/docs/install/ios", "iPhone & iPad", false);
++    return links.join("");
++};
++
++export const homePage = (userAgent = "", platformHint = "") => {
+     const { general, register } = Config.get();
+     const name = escapeHtml(instanceName());
+     const closed = register.disabled || !register.allowNewRegistration;
+@@ -58,21 +87,29 @@ export const homePage = () => {
+     ];
+ 
+     const configuredDescription = general.instanceDescription?.trim();
+-    const description = configuredDescription
+-        ? escapeHtml(configuredDescription)
+-        : "A home for your communities, late-night conversations, and all the little moments in between.";
++    const description = configuredDescription ? escapeHtml(configuredDescription) : "A home for your communities, late-night conversations, and all the little moments in between.";
++    const releases = availableReleases();
++    const current = detectPlatform(userAgent, platformHint);
++    const primary = primaryFor(current, releases);
++    const primaryButton = `<a class="button button-primary button-big" href="${linkHref(primary.href)}"${primary.download ? " download" : ""} data-download-primary>${PLATFORM_ICONS[primary.platform]}<span data-i18n="dl_${primary.platform}">${escapeHtml(primary.label)}</span>${primary.download ? DOWNLOAD_ARROW : GUIDE_ARROW}</a>`;
++    const heroDownload =
++        primary.platform === "web"
++            ? releases.length
++                ? `<a href="#download">${GUIDE_ARROW}<span data-i18n="otherPlatforms">Other platforms</span></a>`
++                : ""
++            : `<a href="${linkHref(primary.href)}"${primary.download ? " download" : ""} data-download-primary>${PLATFORM_ICONS[primary.platform]}<span data-i18n="dl_${primary.platform}">${escapeHtml(primary.label)}</span></a><span class="sep" aria-hidden="true">·</span><a href="#download"><span data-i18n="otherPlatforms">Other platforms</span>${GUIDE_ARROW}</a>`;
+     const page = fs.readFileSync(path.join(PUBLIC_ASSETS_FOLDER, "index.html"), "utf8");
+     return brandPage(
+         page
++            .replaceAll("__HERO_DOWNLOAD__", heroDownload)
++            .replaceAll("__DOWNLOAD_PRIMARY__", primaryButton)
++            .replaceAll("__DOWNLOAD_SECONDARY_HIDDEN__", primary.platform === "web" ? " hidden" : "")
++            .replaceAll("__DOWNLOAD_PLATFORMS__", platformLinks(releases, current))
++            .replaceAll("__DOWNLOAD_NOTE__", escapeHtml(primary.note))
+             .replaceAll("__TAGLINE__", description)
+             .replaceAll("__ACTIONS__", actions)
+             .replaceAll("__JOIN_NOTE__", escapeHtml(joinNote))
+-            .replaceAll(
+-                "__FAQ__",
+-                faq
+-                    .map(([question, answer]) => `<details><summary>${question}</summary><div class="answer">${answer}</div></details>`)
+-                    .join(""),
+-            )
++            .replaceAll("__FAQ__", faq.map(([question, answer]) => `<details><summary>${question}</summary><div class="answer">${answer}</div></details>`).join(""))
+             .replaceAll("__CONTACT__", `<a href="mailto:${email}">Contact support</a>`),
+     );
+ };
+diff --git a/src/util/util/Releases.ts b/src/util/util/Releases.ts
+new file mode 100644
+index 0000000..d60dc1e
+--- /dev/null
++++ b/src/util/util/Releases.ts
+@@ -0,0 +1,271 @@
++/* SPDX-License-Identifier: AGPL-3.0-only */
++import fs from "node:fs";
++import path from "node:path";
++import { ASSETS_FOLDER } from "./Constants";
++
++export const releasesFolder = () => {
++    if (process.env.RELEASES_DIR) return path.resolve(process.env.RELEASES_DIR);
++    const folder = path.join(ASSETS_FOLDER, "..", "installation-files");
++    const legacy = path.join(ASSETS_FOLDER, "releases");
++    return path.resolve(!fs.existsSync(folder) && fs.existsSync(legacy) ? legacy : folder);
++};
++
++export type ReleasePlatform = "windows" | "macos" | "linux" | "android" | "ios";
++
++export interface ReleaseFile {
++    kind: string;
++    label: string;
++    href: string;
++    size: number | null;
++    open?: boolean;
++}
++
++export interface Release {
++    id: ReleasePlatform;
++    platform: string;
++    version: string;
++    notes: string | null;
++    files: ReleaseFile[];
++}
++
++const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/;
++
++const readRelease = (root: string, file: string) => {
++    try {
++        return fs.readFileSync(path.join(root, file), "utf8");
++    } catch {
++        return null;
++    }
++};
++
++const sizeOf = (root: string, href: string) => {
++    try {
++        return fs.statSync(path.join(root, href)).size;
++    } catch {
++        return null;
++    }
++};
++
++const listedFile = (root: string, folder: string, file: string | undefined) =>
++    file && SAFE_FILE.test(file) && fs.existsSync(path.join(root, folder, file)) ? `${folder}/${file}` : null;
++
++const kindOf = (file: string) => {
++    const lower = file.toLowerCase();
++    if (lower.endsWith(".exe")) return "exe";
++    if (lower.endsWith(".dmg")) return "dmg";
++    if (lower.endsWith(".zip")) return "zip";
++    if (lower.endsWith(".appimage")) return "appimage";
++    if (lower.endsWith(".deb")) return "deb";
++    if (lower.endsWith(".rpm")) return "rpm";
++    if (lower.endsWith(".tar.gz")) return "tar";
++    if (lower.endsWith(".flatpak")) return "flatpak-bundle";
++    return "file";
++};
++
++export const describeRelease = (file: string) => {
++    const lower = file.toLowerCase();
++    const arch = /arm64|aarch64/.test(lower) ? " (ARM)" : /universal/.test(lower) ? " (Intel and Apple silicon)" : "";
++    if (lower.endsWith(".exe")) return `Installer${arch}`;
++    if (lower.endsWith(".dmg")) return `Disk image (Intel and Apple silicon)`;
++    if (lower.endsWith(".zip")) return `ZIP (used for automatic updates)${arch}`;
++    if (lower.endsWith(".appimage")) return `AppImage${arch}`;
++    if (lower.endsWith(".deb")) return `Debian/Ubuntu package${arch}`;
++    if (lower.endsWith(".rpm")) return `RPM package${arch}`;
++    if (lower.endsWith(".tar.gz")) return `Archive${arch}`;
++    if (lower.endsWith(".flatpak")) return "Flatpak bundle";
++    return file;
++};
++
++const PREFERRED: Record<string, string[]> = {
++    win: ["exe", "zip"],
++    macos: ["dmg", "zip"],
++    linux: ["appimage", "flatpak", "deb", "rpm", "tar", "flatpak-bundle"],
++};
++
++const PLATFORMS: [string, ReleasePlatform, string][] = [
++    ["win", "windows", "Windows"],
++    ["macos", "macos", "macOS"],
++    ["linux", "linux", "Linux"],
++];
++
++const desktopReleases = (root: string): Release[] => {
++    const text = readRelease(root, "latest.yml");
++    const version = text?.match(/^version:\s*['"]?([^'"\s]+)/m)?.[1];
++    if (!text || !version) return [];
++    const byFolder = new Map<string, ReleaseFile[]>();
++    for (const [, folder, file] of text.matchAll(/^\s*file:\s*['"]?(win|macos|linux)\/([^'"\s/]+)['"]?\s*$/gm)) {
++        const href = listedFile(root, folder, file);
++        if (!href) continue;
++        const list = byFolder.get(folder) ?? [];
++        if (!list.some((entry) => entry.href === href)) list.push({ kind: kindOf(file), label: describeRelease(file), href, size: sizeOf(root, href) });
++        byFolder.set(folder, list);
++    }
++    if (fs.existsSync(path.join(root, "linux", "dawgcord.flatpakrepo")))
++        byFolder.set("linux", [
++            ...(byFolder.get("linux") ?? []),
++            { kind: "flatpak", label: "Flatpak repository (add it once, then update with flatpak update)", href: "linux/dawgcord.flatpakrepo", size: null, open: true },
++        ]);
++    const notes = text.match(/^releaseNotes:\s*['"]?(.+?)['"]?\s*$/m)?.[1] ?? null;
++    return PLATFORMS.flatMap(([folder, id, platform]) => {
++        const files = byFolder.get(folder);
++        if (!files?.length) return [];
++        const order = PREFERRED[folder] ?? [];
++        files.sort((a, b) => (order.indexOf(a.kind) + 1 || 99) - (order.indexOf(b.kind) + 1 || 99));
++        return [{ id, platform, version, notes, files }];
++    });
++};
++
++const androidRelease = (root: string): Release | null => {
++    try {
++        const manifest = JSON.parse(readRelease(root, "android/latest.json") ?? "null");
++        const href = listedFile(root, "android", manifest?.apk);
++        if (!href) return null;
++        return {
++            id: "android",
++            platform: "Android",
++            version: String(manifest.versionName ?? manifest.versionCode),
++            notes: typeof manifest.notes === "string" ? manifest.notes : null,
++            files: [{ kind: "apk", label: "APK", href, size: sizeOf(root, href) }],
++        };
++    } catch {
++        return null;
++    }
++};
++
++const iosRelease = (root: string): Release | null => {
++    try {
++        const manifest = JSON.parse(readRelease(root, "ios/latest.json") ?? "null");
++        const href = listedFile(root, "ios", manifest?.ipa);
++        if (!href) return null;
++        const files: ReleaseFile[] = [{ kind: "ipa", label: "IPA (install it with SideStore, AltStore or Sideloadly)", href, size: sizeOf(root, href) }];
++        if (listedFile(root, "ios", "altstore.json"))
++            files.push({ kind: "source", label: "Source for SideStore and AltStore (add it there to get updates)", href: "ios/altstore.json", size: null, open: true });
++        return {
++            id: "ios",
++            platform: "iPhone & iPad",
++            version: String(manifest.version ?? manifest.build),
++            notes: typeof manifest.notes === "string" ? manifest.notes : null,
++            files,
++        };
++    } catch {
++        return null;
++    }
++};
++
++export const availableReleases = (root = releasesFolder()): Release[] =>
++    [...desktopReleases(root), androidRelease(root), iosRelease(root)].filter((entry): entry is Release => !!entry);
++
++export type Platform = ReleasePlatform | "web";
++
++export const detectPlatform = (userAgent = "", hintPlatform = ""): Platform => {
++    const hint = hintPlatform.replace(/"/g, "").toLowerCase();
++    if (/iphone|ipad|ipod/i.test(userAgent) || hint === "ios") return "ios";
++    if (/android/i.test(userAgent) || hint === "android") return "android";
++    if (/cros/i.test(userAgent) || hint === "chrome os" || hint === "chromeos") return "web";
++    if (/windows/i.test(userAgent) || hint === "windows") return "windows";
++    if (/macintosh|mac os x/i.test(userAgent) || hint === "macos") return "macos";
++    if (/linux|x11/i.test(userAgent) || hint === "linux") return "linux";
++    return "web";
++};
++
++export const formatSize = (bytes: number | null) => {
++    if (!bytes) return "";
++    if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1)} MB`;
++    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
++};
++
++export const PLATFORM_ICONS: Record<Platform, string> = {
++    windows: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.2 4v7.3H3zm8.2-1.3L21 2.4v8.9h-9.8zM3 12.7h7.2V20L3 18.9zm8.2 0H21v8.9l-9.8-1.4z"/></svg>`,
++    macos: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-2-.9-3.2-.8-1.7 0-3.2 1-4 2.4-1.7 3-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.1-1.2 2.9-2.4.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.4-1-2.4-3.9ZM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.5 2.8-1.3Z"/></svg>`,
++    linux: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c-2.2 0-3.6 1.8-3.6 4.4 0 1.2.3 2 .3 2.6 0 .9-1.7 2.4-2.7 4.4-.9 1.8-1.3 3.4-.7 4.2-.9.4-1.8.9-1.8 1.7 0 1.2 2 1.3 3.4 1.7 1.2.3 1.9 1 3 1 .9 0 1.4-.4 1.6-.9h1.2c.2.5.7.9 1.6.9 1.1 0 1.8-.7 3-1 1.4-.4 3.4-.5 3.4-1.7 0-.8-.9-1.3-1.8-1.7.6-.8.2-2.4-.7-4.2-1-2-2.7-3.5-2.7-4.4 0-.6.3-1.4.3-2.6C15.6 3.8 14.2 2 12 2Zm-1.6 4.4c.5 0 .8.5.8 1.1 0 .3-.1.6-.3.8l-.6-.2c.1-.2.2-.4.2-.6 0-.3-.1-.5-.3-.5s-.3.2-.3.5v.2l-.6-.2v-.1c0-.6.4-1 1.1-1Zm3.2 0c.6 0 1 .4 1 1v.2l-.6.2v-.3c0-.3-.2-.5-.4-.5s-.3.2-.3.5c0 .2.1.4.2.5l-.6.3a1.4 1.4 0 0 1-.3-.8c0-.6.4-1.1 1-1.1ZM12 9.2c.9 0 2 .6 2 1s-1.1 1.2-2 1.2-2-.8-2-1.2 1.1-1 2-1Z"/></svg>`,
++    android: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m17.6 9.5 1.8-3.1a.4.4 0 1 0-.7-.4l-1.8 3.1a11 11 0 0 0-9.8 0L5.3 6a.4.4 0 0 0-.7.4l1.8 3.1A10.4 10.4 0 0 0 1.5 18h21a10.4 10.4 0 0 0-4.9-8.5ZM7 15.4a1 1 0 1 1 1-1 1 1 0 0 1-1 1Zm10 0a1 1 0 1 1 1-1 1 1 0 0 1-1 1Z"/></svg>`,
++    ios: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10.5 18.5h3"/></svg>`,
++    web: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`,
++};
++
++export const DOWNLOAD_ARROW = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10M5.5 8.5 10 13l4.5-4.5M4 17h12"/></svg>`;
++export const GUIDE_ARROW = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M10 4l6 6-6 6"/></svg>`;
++
++export interface PlatformInfo {
++    name: string;
++    i18n: string;
++    requirement: string;
++    description: string;
++    guide: string;
++}
++
++export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
++    windows: {
++        name: "Windows",
++        i18n: "windows",
++        requirement: "Windows 10 and 11",
++        description: "The desktop app with notifications, a tray icon, game activity and automatic updates.",
++        guide: "/docs/install/windows",
++    },
++    macos: {
++        name: "macOS",
++        i18n: "macos",
++        requirement: "Intel and Apple silicon",
++        description: "A disk image for any Mac. Dawgcord tells you when a new version is out.",
++        guide: "/docs/install/macos",
++    },
++    linux: {
++        name: "Linux",
++        i18n: "linux",
++        requirement: "AppImage, Flatpak, .deb and .rpm",
++        description: "The AppImage runs on almost every distribution and updates itself. Flatpak and packages are below.",
++        guide: "/docs/install/linux",
++    },
++    android: {
++        name: "Android",
++        i18n: "android",
++        requirement: "Android 8 and newer",
++        description: "The full app with push notifications, calls and screen sharing.",
++        guide: "/docs/install/android",
++    },
++    ios: {
++        name: "iPhone & iPad",
++        i18n: "ios",
++        requirement: "iOS 17 and newer",
++        description: "Installed with SideStore, AltStore or Sideloadly and a free Apple Account. The guide has every way to do it, with and without a computer.",
++        guide: "/docs/install/ios",
++    },
++    web: {
++        name: "Browser",
++        i18n: "web",
++        requirement: "Any modern browser",
++        description: "Nothing to install: open it in Chrome, Firefox, Safari or Edge on any computer or phone.",
++        guide: "/docs/install/download",
++    },
++};
++
++export const PLATFORM_ORDER: Platform[] = ["windows", "macos", "linux", "android", "ios", "web"];
++
++export interface Primary {
++    platform: Platform;
++    href: string;
++    label: string;
++    note: string;
++    download: boolean;
++}
++
++export const primaryFor = (platform: Platform, releases: Release[]): Primary => {
++    const release = releases.find((r) => r.id === platform);
++    const file = release?.files[0];
++    if (platform === "web" || !release || !file) {
++        return { platform: "web", href: "/app", label: "Open in your browser", note: "No download needed. Apps for every platform are below.", download: false };
++    }
++    if (platform === "ios") {
++        return {
++            platform,
++            href: PLATFORM_INFO.ios.guide,
++            label: "Get it for iPhone & iPad",
++            note: `Version ${release.version} · ${PLATFORM_INFO.ios.requirement} · installed with SideStore or AltStore`,
++            download: false,
++        };
++    }
++    const size = formatSize(file.size);
++    const label = platform === "macos" ? "Download for Mac" : `Download for ${PLATFORM_INFO[platform].name}`;
++    const requirement = platform === "linux" ? "AppImage for most distributions" : PLATFORM_INFO[platform].requirement;
++    return { platform, href: file.href, label, note: [`Version ${release.version}`, requirement, size].filter(Boolean).join(" · "), download: !file.open };
++};
+diff --git a/src/util/util/index.ts b/src/util/util/index.ts
+index db74f68..e9f47dd 100644
+--- a/src/util/util/index.ts
++++ b/src/util/util/index.ts
+@@ -2,6 +2,7 @@ export * from "./ApiError";
+ export * from "./BitField";
+ export * from "./Branding";
+ export * from "./HomePage";
++export * from "./Releases";
+ export * from "./DefaultAvatars";
+ //export * from "./Categories";
+ export * from "./cdn";
+-- 
+2.43.0
+

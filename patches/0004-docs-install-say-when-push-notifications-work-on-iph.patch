@@ -1,0 +1,26 @@
+From 2fd767b949244374f69f887c018cdfa622df9755 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 26 Oct 2026 14:52:55 +0100
+Subject: [PATCH 4/4] docs(install): say when push notifications work on iphone
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01J7FYaEZAJ272bXg1fAyRjP
+---
+ assets/public/docs/content/install/ios.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/assets/public/docs/content/install/ios.md b/assets/public/docs/content/install/ios.md
+index 1ec082b..048dc31 100644
+--- a/assets/public/docs/content/install/ios.md
++++ b/assets/public/docs/content/install/ios.md
+@@ -108,6 +108,7 @@ When Dawgcord asks to **send notifications**, tap **Allow**.
+ - For a short while after you leave the app, notifications still arrive like normal. During a call Dawgcord keeps running in the background, so it keeps notifying and ringing.
+ - After that, iOS wakes Dawgcord every now and then to check for new DMs and mentions. Turn on **Settings → General → Background App Refresh** for Dawgcord. How often iOS does this depends on how much you use the app and your battery: anywhere from minutes to hours. It is not the same as instant push.
+ - To check right away: **Settings → Notifications → Check for new messages now** in Dawgcord.
++- Instant push notifications need a build signed by a paid Apple Developer team with push turned on, and that team's push key on the server. Apps installed with a free Apple Account (SideStore, AltStore, Sideloadly, LiveContainer) can't receive them; **Settings → Notifications → Push Notifications** in Dawgcord says which case you're in.
+ 
+ ## Calls and screen sharing
+ 
+-- 
+2.43.0
+

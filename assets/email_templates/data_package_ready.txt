@@ -1,0 +1,5 @@
+Hey {userUsername},
+
+Your {instanceName} data package is ready. Download it within 14 days:
+
+{actionUrl}

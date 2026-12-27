@@ -1,0 +1,26 @@
+{
+  "terms": {
+    "title": "Terms of Service",
+    "description": "The agreement between you and the people who run Dawgcord.",
+    "effective": "2026-10-13",
+    "updated": "2026-11-02"
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "description": "What we collect, why we collect it, who we share it with and the choices you have.",
+    "effective": "2026-10-13",
+    "updated": "2026-11-02"
+  },
+  "guidelines": {
+    "title": "Community Guidelines",
+    "description": "How to keep Dawgcord a good place to hang out.",
+    "effective": "2026-10-13",
+    "updated": "2026-10-13"
+  },
+  "third-parties": {
+    "title": "Third-party services",
+    "description": "The outside providers that help run Dawgcord and what each one can access.",
+    "effective": "2026-10-13",
+    "updated": "2026-11-02"
+  }
+}

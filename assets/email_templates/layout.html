@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="supported-color-schemes" content="dark light" />
+    <title>{title}</title>
+    <style>
+      body { margin: 0; padding: 0; width: 100% !important; background-color: #101112; }
+      a { color: #78aaff; }
+      .dc-button:hover { background-color: #4b92ff !important; }
+      @media only screen and (max-width: 620px) {
+        .dc-card { border-radius: 0 !important; }
+        .dc-pad { padding-left: 24px !important; padding-right: 24px !important; }
+        .dc-title { font-size: 22px !important; line-height: 30px !important; }
+      }
+    </style>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #101112">
+    <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #101112; opacity: 0">{preheader}&#8203;&#8199;&#8203;&#8199;&#8203;&#8199;&#8203;&#8199;&#8203;&#8199;&#8203;&#8199;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #101112">
+      <tr>
+        <td align="center" style="padding: 32px 12px 40px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px">
+            <tr>
+              <td align="center" style="padding: 0 0 24px">{instanceWordmark}</td>
+            </tr>
+            <tr>
+              <td class="dc-card" style="background-color: #171819; border: 1px solid #26282b; border-radius: 16px; overflow: hidden">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="height: 4px; line-height: 4px; font-size: 0; background-color: #3987ff; background-image: linear-gradient(90deg, #2463d9, #3987ff 55%, #78aaff)">&nbsp;</td>
+                  </tr>
+                  <tr>
+                    <td class="dc-pad" style="padding: 36px 40px 8px; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif">
+                      <p style="margin: 0 0 6px; color: #78aaff; font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase">{eyebrow}</p>
+                      <h1 class="dc-title" style="margin: 0 0 20px; color: #f4f4f5; font-size: 26px; line-height: 34px; font-weight: 800">{heading}</h1>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="dc-pad" style="padding: 0 40px 36px; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif; color: #b8b8bd; font-size: 16px; line-height: 26px">{content}</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" class="dc-pad" style="padding: 28px 32px 0; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif; color: #85868c; font-size: 12px; line-height: 19px">
+                <p style="margin: 0 0 6px">This email was sent to {userEmail} because of activity on your {instanceName} account.</p>
+                <p style="margin: 0"><a href="{origin}" style="color: #85868c; text-decoration: underline">{originHost}</a> &nbsp;&middot;&nbsp; {instanceName} never asks for your password or codes by email.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

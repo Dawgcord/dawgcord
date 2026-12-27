@@ -1,0 +1,77 @@
+html[data-season="christmas"] {
+  --fx-sky: #14214f;
+  --fx-sky-2: #1c2d68;
+  --fx-sky-3: #2a438b;
+  --fx-sky-4: #3a5aa9;
+  --fx-sky-art:
+    radial-gradient(46% 30% at 50% 0%, rgba(166, 220, 255, .16), transparent 72%),
+    radial-gradient(30% 36% at 12% 40%, rgba(147, 174, 240, .12), transparent 74%),
+    radial-gradient(30% 36% at 88% 30%, rgba(143, 208, 251, .1), transparent 74%);
+  --fx-band-art:
+    radial-gradient(44% 70% at 82% 0%, rgba(166, 220, 255, .14), transparent 72%),
+    radial-gradient(36% 60% at 10% 100%, rgba(147, 174, 240, .12), transparent 74%);
+  --fx-on-sky: #ffffff;
+  --fx-on-sky-2: #d6def5;
+  --fx-on-sky-3: #b4c2e8;
+  --fx-hi: #a6dcff;
+  --fx-hi-ink: #14214f;
+  --fx-hi-ring: #8fb2e4;
+  --fx-cta: #a6dcff;
+  --fx-cta-hover: #c8eaff;
+  --fx-cta-ink: #14214f;
+  --fx-page: #edf3fb;
+  --fx-panel: #ffffff;
+  --fx-panel-2: #f6f9fd;
+  --fx-ink-2: #3a4a72;
+  --fx-ink: #1f2a4d;
+  --fx-muted: #56638c;
+  --fx-line: #d3e0f1;
+  --fx-line-2: #b9cbe6;
+  --fx-accent: #4a6ab5;
+  --fx-accent-2: #3d5a9e;
+  --fx-accent-shade: #2f4a8f;
+  --fx-accent-soft: #e6effb;
+  --fx-accent-line: #a9c2e8;
+  --fx-shadow: rgba(31, 42, 77, .32);
+  --fx-band-bg:
+    radial-gradient(70% 120% at 50% -30%, rgba(255, 255, 255, .8), transparent 62%),
+    linear-gradient(180deg, #dcebfd 0%, #cde0f7 100%);
+  --fx-band-line: #c3d6ef;
+  --fx-band-sub: #4b5a83;
+  --fx-foot: #17224a;
+  --fx-foot-art:
+    radial-gradient(55% 90% at 0% 0%, rgba(166, 220, 255, .1), transparent 70%),
+    radial-gradient(45% 80% at 100% 100%, rgba(74, 106, 181, .22), transparent 72%);
+  --fx-foot-text: #e6ecf8;
+  --fx-foot-muted: #a9b5d8;
+  --fx-foot-head: #a6dcff;
+  --fx-foot-link: #d3dbf2;
+  --fx-mark: #a6dcff;
+  --fx-mark-2: #cfeeff;
+  --fx-mark-shadow: #4a6ab5;
+  --fx-cap: url("/assets/seasonal/christmas/snow-cap.svg");
+  --fx-button-cap-top: -6px;
+  --fx-button-cap-height: 11px;
+  --fx-preview-cap-top: -12px;
+  --fx-panel-cap-top: -11px;
+  --fx-ground: url("/assets/seasonal/christmas/snow-ground.svg");
+  --fx-prop-left: url("/assets/seasonal/christmas/tree.svg");
+  --fx-prop-right: url("/assets/seasonal/christmas/gifts.svg");
+  --fx-letter-accent: url("/assets/seasonal/christmas/icicles.svg");
+}
+
+html[data-season="christmas"] body.page-home .hero h1 .gradient-text::before {
+  content: "";
+  position: absolute;
+  top: -.19em;
+  right: -.05em;
+  left: -.05em;
+  height: .3em;
+  background: var(--fx-cap) center top / 100% 100% no-repeat;
+  filter: drop-shadow(0 .02em 0 rgba(10, 18, 48, .16));
+  pointer-events: none;
+}
+
+html[data-season="christmas"] .brand-icon-seasonal-wrap {
+  filter: drop-shadow(0 3px 7px rgba(126, 184, 232, .3));
+}

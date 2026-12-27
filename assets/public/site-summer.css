@@ -1,0 +1,87 @@
+html[data-season="summer"] {
+  --fx-sky: #145da0;
+  --fx-sky-2: #1f78c1;
+  --fx-sky-3: #3797d6;
+  --fx-sky-4: #62b6e6;
+  --fx-sky-art:
+    radial-gradient(circle at 84% 20%, #fff6cf 0 36px, rgba(255, 230, 150, .42) 38px, rgba(255, 214, 120, .14) 100px, transparent 190px),
+    radial-gradient(44% 34% at 50% 0%, rgba(255, 255, 255, .14), transparent 72%),
+    radial-gradient(34% 40% at 12% 66%, rgba(127, 211, 224, .18), transparent 74%);
+  --fx-band-art:
+    radial-gradient(circle at 90% 18%, #fff6cf 0 20px, rgba(255, 230, 150, .32) 22px, transparent 80px),
+    radial-gradient(36% 60% at 10% 100%, rgba(127, 211, 224, .16), transparent 74%);
+  --fx-on-sky: #ffffff;
+  --fx-on-sky-2: #e4f3ff;
+  --fx-on-sky-3: #c5e2f7;
+  --fx-hi: #ffd166;
+  --fx-hi-ink: #173b57;
+  --fx-hi-ring: #f2a541;
+  --fx-cta: #ffd166;
+  --fx-cta-hover: #ffde8a;
+  --fx-cta-ink: #173b57;
+  --fx-page: #fff8ec;
+  --fx-panel: #ffffff;
+  --fx-panel-2: #fffbf3;
+  --fx-ink: #173b57;
+  --fx-ink-2: #2d5574;
+  --fx-muted: #5a7389;
+  --fx-line: #f0e2c6;
+  --fx-line-2: #e3cd9f;
+  --fx-accent: #13889a;
+  --fx-accent-2: #0d6f7e;
+  --fx-accent-shade: #0a5966;
+  --fx-accent-soft: #e2f5f6;
+  --fx-accent-line: #9fd8df;
+  --fx-shadow: rgba(23, 59, 87, .26);
+  --fx-band-bg:
+    radial-gradient(70% 120% at 50% -30%, rgba(255, 255, 255, .85), transparent 62%),
+    linear-gradient(180deg, #e3f6f8 0%, #cfeef2 100%);
+  --fx-band-line: #b7e1e7;
+  --fx-band-sub: #3f6378;
+  --fx-foot: #0f3f5f;
+  --fx-foot-art:
+    radial-gradient(55% 90% at 0% 0%, rgba(255, 209, 102, .12), transparent 70%),
+    radial-gradient(45% 80% at 100% 100%, rgba(67, 185, 207, .22), transparent 72%);
+  --fx-foot-text: #eaf6fb;
+  --fx-foot-muted: #a9cbe0;
+  --fx-foot-head: #ffd166;
+  --fx-foot-link: #d6eaf5;
+  --fx-mark: #ffd166;
+  --fx-mark-2: #7fd3e0;
+  --fx-mark-shadow: #1f78c1;
+  --fx-cap: url("/assets/seasonal/summer/foam-cap.svg");
+  --fx-button-cap-top: -6px;
+  --fx-button-cap-height: 10px;
+  --fx-preview-cap-top: -12px;
+  --fx-panel-cap-top: -11px;
+  --fx-ground: url("/assets/seasonal/summer/ground.svg");
+  --fx-prop-left: url("/assets/seasonal/summer/palm.svg");
+  --fx-prop-right: url("/assets/seasonal/summer/beach.svg");
+  --fx-letter-accent: url("/assets/seasonal/summer/drop-letter.svg");
+}
+
+html[data-season="summer"] body.page-home .hero h1 .gradient-text::before {
+  content: "";
+  position: absolute;
+  top: -.34em;
+  right: -.26em;
+  width: .5em;
+  height: .5em;
+  background: url("/assets/seasonal/summer/sun.svg") center / contain no-repeat;
+  animation: fx-sun 14s linear infinite;
+  pointer-events: none;
+}
+
+html[data-season="summer"] .brand-icon-seasonal-wrap {
+  filter: drop-shadow(0 3px 7px rgba(255, 196, 92, .3));
+}
+
+@keyframes fx-sun {
+  to { rotate: 360deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="summer"] body.page-home .hero h1 .gradient-text::before {
+    animation: none;
+  }
+}

@@ -1,0 +1,108 @@
+.drawpad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.drawpad-canvas {
+  display: block;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 40%), 0 6px 24px rgb(0 0 0 / 35%);
+  touch-action: none;
+}
+
+.drawpad.editable .drawpad-canvas {
+  cursor: crosshair;
+}
+
+.drawpad-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.dt-colors {
+  display: grid;
+  grid-template-columns: repeat(9, 22px);
+  gap: 4px;
+}
+
+.dt-color {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+  cursor: pointer;
+}
+
+.dt-color[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+}
+
+.dt-group {
+  display: flex;
+  gap: 2px;
+}
+
+.dt {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.dt[aria-pressed="true"] {
+  background: var(--surface-active);
+  color: var(--text);
+}
+
+.dt-dot {
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (hover: hover) {
+  .dt:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 600px) {
+  .dt-colors {
+    grid-template-columns: repeat(9, 18px);
+  }
+  .dt-color {
+    width: 18px;
+    height: 18px;
+  }
+  .dt {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.drawpad.blind .drawpad-canvas {
+  cursor: crosshair;
+  box-shadow: 0 0 0 3px #7048e8, 0 6px 24px rgb(0 0 0 / 35%);
+}

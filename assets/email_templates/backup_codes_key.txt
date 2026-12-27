@@ -1,0 +1,5 @@
+Hey {userUsername},
+
+Use this key to view or regenerate your backup codes: {code}
+
+This key expires in 30 minutes. If you didn't ask for this, change your password.

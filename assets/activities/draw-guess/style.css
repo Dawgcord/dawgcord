@@ -1,0 +1,247 @@
+.app {
+  padding-top: 52px;
+}
+
+.game {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 200px 1fr 260px;
+  gap: 10px;
+}
+
+.scores,
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: auto;
+}
+
+.round {
+  text-align: center;
+  font-weight: 700;
+  padding: 4px;
+}
+
+.score {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+
+.score.drawer {
+  outline: 2px solid var(--accent);
+}
+
+.score.guessed {
+  background: #1d4d33;
+}
+
+.score.gone {
+  opacity: 0.4;
+}
+
+.score .who {
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.score .name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score .rank {
+  font-weight: 800;
+  color: var(--text-3);
+  width: 22px;
+}
+
+.center-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.word-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.word {
+  flex: 1;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.stage-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.pad-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(10 10 14 / 78%);
+  border-radius: var(--radius);
+  backdrop-filter: blur(3px);
+  text-align: center;
+  padding: 16px;
+}
+
+.center-box {
+  align-items: center;
+  gap: 14px;
+}
+
+.center-box h2 {
+  margin: 0;
+}
+
+.reveal-word {
+  color: var(--warn);
+}
+
+.gains {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gains li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plus {
+  color: var(--good);
+}
+
+.podium {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.podium .step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px 12px 0 0;
+  background: var(--surface);
+  min-width: 110px;
+}
+
+.podium .p1 {
+  order: 2;
+  padding-bottom: 48px;
+  background: #4a3d12;
+}
+
+.podium .p2 {
+  order: 1;
+  padding-bottom: 28px;
+}
+
+.podium .p3 {
+  order: 3;
+}
+
+.medal {
+  font-size: 32px;
+}
+
+.tools-row {
+  display: flex;
+  justify-content: center;
+}
+
+.chat-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  user-select: text;
+}
+
+.line {
+  padding: 3px 6px;
+  border-radius: 6px;
+  word-break: break-word;
+}
+
+.line:nth-child(odd) {
+  background: rgb(255 255 255 / 3%);
+}
+
+.line.kind-system {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.line.kind-correct {
+  color: #fff;
+  background: var(--good) !important;
+  font-weight: 700;
+}
+
+.line.kind-secret {
+  color: #8fd19e;
+}
+
+.chat-form {
+  display: flex;
+}
+
+@media (max-width: 860px) {
+  .game {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr 180px;
+  }
+  .scores {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .score .who .faint,
+  .score .rank,
+  .round {
+    display: none;
+  }
+}

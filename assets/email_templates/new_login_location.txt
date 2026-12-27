@@ -1,0 +1,9 @@
+Hey {userUsername},
+
+Someone tried to sign in to your {instanceName} account from a new location.
+
+IP address: {ipAddress}
+Location: {locationCity}, {locationRegion}, {locationCountryName}
+
+If this was you, confirm here: {actionUrl}
+If it wasn't, change your password as soon as possible.

@@ -1,0 +1,62 @@
+.fosscord-violation-message {
+    margin-top: 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/*
+ * Safety notice cards from the official account ("Your account is limited" and friends).
+ * The client draws these with a second component (class names end in __hash) that is spaced differently from the
+ * "You broke the community guidelines" card (_hash). These rules make the two look the same.
+ * Matched by the stable class-name prefix, since the hashes change between client builds.
+ */
+[class*="safetyPolicyNoticeContainer__"] {
+    overflow: hidden;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="noticeContent__"] {
+    padding: 12px 12px 12px 10px;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="headerRow__"] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="headerRow__"] [class*="icon__"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 16px;
+    height: 16px;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="headerRow__"] [class*="icon__"] svg {
+    width: 16px;
+    height: 16px;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="incidentTiming__"] {
+    margin: 2px 0 0;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="noticeBody__"] {
+    margin-top: 8px;
+}
+
+/* footer button: same as "Learn more" on the first card (white, left aligned, lined up with the text above) */
+[class*="safetyPolicyNoticeContainer__"] [class*="dangerFooterContainer__"] {
+    padding: 0;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="dangerFooterContainer__"] a {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    padding: 8px 12px 8px 10px;
+    color: #fff !important;
+    font-weight: 500;
+    line-height: 20px;
+    text-align: left;
+    text-decoration: none;
+}
+[class*="safetyPolicyNoticeContainer__"] [class*="dangerFooterContainer__"] a:hover {
+    text-decoration: underline;
+}

@@ -1,0 +1,9190 @@
+"use strict";
+
+/* ---------- tiny helpers ---------- */
+
+const API = "/api/v9";
+const SNOWFLAKE_EPOCH = 1420070400000n;
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+// everything interpolated into html`` is escaped unless wrapped in raw()
+class Raw {
+  constructor(value) {
+    this.value = value;
+  }
+}
+const raw = (value) => new Raw(value);
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const renderValue = (value) => {
+  if (value instanceof Raw) return value.value;
+  if (Array.isArray(value)) return value.map(renderValue).join("");
+  if (value === false || value === null || value === undefined) return "";
+  return escapeHtml(value);
+};
+const html = (strings, ...values) =>
+  raw(
+    strings.reduce(
+      (out, str, i) => out + str + (i < values.length ? renderValue(values[i]) : ""),
+      "",
+    ),
+  );
+const mount = (el, content) => {
+  el.innerHTML = renderValue(content);
+  return el;
+};
+
+const snowflakeDate = (id) => {
+  try {
+    return new Date(Number((BigInt(id) >> 22n) + SNOWFLAKE_EPOCH));
+  } catch {
+    return null;
+  }
+};
+const fmtDate = (value) => {
+  const d = value instanceof Date ? value : value ? new Date(value) : null;
+  return d && !isNaN(d)
+    ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : "—";
+};
+const fmtDay = (value) => {
+  const d = value instanceof Date ? value : value ? new Date(value) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
+};
+const fmtNumber = (n) => Number(n ?? 0).toLocaleString();
+const fmtDuration = (seconds) => {
+  const s = Math.floor(seconds);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+};
+// datetime-local inputs work in local time without a zone
+const toLocalInput = (value) => {
+  if (!value) return "";
+  const d = new Date(value);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const fromLocalInput = (value) => (value ? new Date(value).toISOString() : null);
+
+const debounce = (fn, ms = 250) => {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+};
+
+const toast = (message, kind = "ok") => {
+  const el = document.createElement("div");
+  el.className = `toast ${kind === "error" ? "error" : "ok"}`;
+  el.setAttribute("role", kind === "error" ? "alert" : "status");
+  el.textContent = message;
+  const container = $("#toasts");
+  container.append(el);
+  while (container.children.length > 3) container.firstElementChild.remove();
+  setTimeout(() => el.remove(), kind === "error" ? 6000 : 3000);
+};
+
+const CONFIRM_VERBS = ["Delete", "Ban", "Remove", "Revoke", "Disable", "Lift", "Send", "Restore", "Replace", "Sign", "Discard", "Overturn"];
+const DESTRUCTIVE = /\b(delete|ban|remove|revoke|disable|permanently|discard|replace|can't be undone|cannot be undone)\b/i;
+
+function confirmAction(message, { confirmLabel, danger } = {}) {
+  const dialog = $("#confirm-dialog");
+  if (!dialog || typeof dialog.showModal !== "function") return Promise.resolve(window.confirm(message));
+  const destructive = danger ?? DESTRUCTIVE.test(message);
+  const verb = String(message).replace(/^Permanently\s+/i, "").match(/^[A-Za-z]+/)?.[0];
+  const ok = $("#confirm-ok", dialog);
+  $("#confirm-title", dialog).textContent = destructive ? "Are you sure?" : "Please confirm";
+  $("#confirm-message", dialog).textContent = message;
+  ok.textContent = confirmLabel ?? (CONFIRM_VERBS.find((v) => v.toLowerCase() === verb?.toLowerCase()) ?? "Confirm");
+  if (ok.textContent === "Sign") ok.textContent = "Sign out";
+  ok.classList.toggle("danger", destructive);
+  ok.classList.toggle("primary", !destructive);
+  dialog.classList.toggle("is-danger", destructive);
+  dialog.returnValue = "";
+  dialog.showModal();
+  (destructive ? $("#confirm-cancel", dialog) : ok).focus();
+  return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
+}
+
+const ADMIN_DESIGNS = ["classic", "material"];
+const DESIGN_NAMES = { classic: "Classic", material: "Material" };
+const DESIGN_THEME_COLORS = { classic: "#5865f2", material: "#4a8bef" };
+const currentDesign = () => (["material", "blushie"].includes(document.documentElement.dataset.adminDesign) ? "material" : "classic");
+const darkSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+const readSchemeChoice = () => {
+  try {
+    const saved = localStorage.getItem("admin-scheme");
+    return ["light", "dark"].includes(saved) ? saved : "system";
+  } catch {
+    return "system";
+  }
+};
+
+function applyScheme(choice = readSchemeChoice()) {
+  const dark = choice === "dark" || (choice === "system" && darkSchemeQuery.matches);
+  document.documentElement.dataset.adminScheme = dark ? "dark" : "light";
+  document.documentElement.dataset.adminSchemeChoice = choice;
+  for (const option of $$("[data-scheme]")) {
+    const on = option.dataset.scheme === choice;
+    option.classList.toggle("active", on);
+    option.setAttribute("aria-checked", String(on));
+  }
+}
+
+function chooseScheme(choice) {
+  try {
+    if (choice === "system") localStorage.removeItem("admin-scheme");
+    else localStorage.setItem("admin-scheme", choice);
+  } catch {}
+  applyScheme(choice);
+}
+
+darkSchemeQuery.addEventListener?.("change", () => {
+  if (readSchemeChoice() === "system") applyScheme("system");
+});
+
+function applyDesign(design) {
+  const next = ADMIN_DESIGNS.includes(design) ? design : "classic";
+  document.documentElement.dataset.adminDesign = next;
+  $('meta[name="theme-color"]')?.setAttribute("content", DESIGN_THEME_COLORS[next]);
+  for (const option of $$("[data-design]")) {
+    const on = option.dataset.design === next;
+    option.classList.toggle("active", on);
+    option.setAttribute("aria-checked", String(on));
+  }
+}
+
+function setupDesignSwitch() {
+  const canChange = !!state.overview?.access?.operator;
+  for (const option of $$("[data-design]")) {
+    option.disabled = !canChange;
+    option.title = canChange ? "Changes the admin panel for every staff member" : "Only operators can change the admin panel design";
+  }
+  applyDesign(currentDesign());
+  applyScheme();
+}
+
+async function chooseDesign(design) {
+  const previous = currentDesign();
+  if (design === previous || !state.overview?.access?.operator) return;
+  applyDesign(design);
+  try {
+    await api("/admin/settings", { method: "PATCH", body: { general: { adminDesign: design } } });
+    toast(`${DESIGN_NAMES[design]} design is now on for every admin`);
+  } catch (error) {
+    applyDesign(previous);
+    toast(error.message || "Couldn't save the design", "error");
+  }
+}
+
+const NAV_ICONS = {
+  overview: "M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z",
+  settings: "M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.4h-4L10.7 6a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z",
+  official: "M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 4-8 5-8-5V6l8 5 8-5v2Z",
+  announcements: "M18 11v2h4v-2h-4Zm-2 6.6c1 .7 2.2 1.6 3.2 2.4l1.2-1.6c-1-.8-2.2-1.7-3.2-2.4L16 17.6ZM20.4 5.6 19.2 4c-1 .8-2.2 1.7-3.2 2.4l1.2 1.6c1-.7 2.2-1.6 3.2-2.4ZM4 9a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1v4h2v-4h1l5 3V6L8 9H4Zm11.5 3A4.5 4.5 0 0 0 14 8.6v6.8a4.5 4.5 0 0 0 1.5-3.4Z",
+  "whats-new": "M12 2 9.2 8.6 2 9.2l5.5 4.7L5.8 21 12 17.3 18.2 21l-1.7-7.1L22 9.2l-7.2-.6L12 2Z",
+  connections: "M17 7h-4v2h4a3 3 0 0 1 0 6h-4v2h4a5 5 0 0 0 0-10Zm-6 8H7a3 3 0 0 1 0-6h4V7H7a5 5 0 0 0 0 10h4v-2Zm-3-4h8v2H8v-2Z",
+  users: "M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13Zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5Z",
+  invites: "M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6Zm9 4c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4Z",
+  guilds: "M12 3 2 8l10 5 10-5-10-5Zm-8 9.2V16l8 4 8-4v-3.8l-8 4-8-4Z",
+  reports: "M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6Z",
+  "ai-moderation": "M12 2a2 2 0 0 1 2 2v1h3a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h3V4a2 2 0 0 1 2-2ZM9 10.5A1.5 1.5 0 1 0 9 13.5 1.5 1.5 0 0 0 9 10.5Zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM8 21h8v1H8v-1Z",
+  automod: "M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4Zm-1.4 15.2L6.8 12.4l1.4-1.4 2.4 2.4 5.2-5.2 1.4 1.4-6.6 6.6Z",
+  staff: "M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4Zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm0 14c-2.4-.8-4.4-2.6-5.4-5 .9-1.5 3.3-2.3 5.4-2.3s4.5.8 5.4 2.3c-1 2.4-3 4.2-5.4 5Z",
+  audit: "M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2 4.9l-1.4 1.4A9 9 0 1 0 13 3Zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8H12Z",
+  store: "M18 6h-2a4 4 0 0 0-8 0H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Zm-6-2a2 2 0 0 1 2 2h-4a2 2 0 0 1 2-2Zm0 10a4 4 0 0 1-4-4h2a2 2 0 0 0 4 0h2a4 4 0 0 1-4 4Z",
+  stickers: "M18 2H6a4 4 0 0 0-4 4v12a4 4 0 0 0 4 4h8l8-8V6a4 4 0 0 0-4-4Zm-5 18v-3a4 4 0 0 1 4-4h3l-7 7ZM8.5 7A1.5 1.5 0 1 1 8.5 10 1.5 1.5 0 0 1 8.5 7Zm7 0A1.5 1.5 0 1 1 15.5 10 1.5 1.5 0 0 1 15.5 7Z",
+  badges: "M12 2 9.9 6.3 5 7l3.5 3.4L7.7 15 12 12.8 16.3 15l-.8-4.6L19 7l-4.9-.7L12 2ZM8 17v5l4-2 4 2v-5l-4-1.6L8 17Z",
+  experiments: "M7 2v2h1v6.6L3.3 18.4A2.4 2.4 0 0 0 5.4 22h13.2a2.4 2.4 0 0 0 2.1-3.6L16 10.6V4h1V2H7Zm3 2h4v7.2l2.4 4H7.6l2.4-4V4Z",
+  games: "M21.6 16.1 20.5 8.4A4 4 0 0 0 16.5 5h-9a4 4 0 0 0-4 3.4l-1.1 7.7A2.5 2.5 0 0 0 4.9 19c.7 0 1.3-.3 1.8-.8L9 16h6l2.3 2.3c.5.5 1.1.7 1.8.7a2.5 2.5 0 0 0 2.5-2.9ZM11 11H9v2H8v-2H6v-1h2V8h1v2h2v1Zm4-1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm2 3a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
+  performance: "M13 2 3 14h7l-1 8 10-12h-7l1-8Z",
+  "app-errors": "M1 21h22L12 2 1 21Zm12-3h-2v-2h2v2Zm0-4h-2v-4h2v4Z",
+  system: "M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v9h16V6H4Z",
+  safety: "M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4Zm-1 6h2v6h-2V7Zm0 8h2v2h-2v-2Z",
+  ips: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8ZM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4ZM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16Zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8ZM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4Zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4Zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h3a8 8 0 0 1-4.4 3.6Zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4h-3.4Z",
+  external: "M14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3h-7ZM5 5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6h-2v6H5V7h6V5H5Z",
+};
+
+function decorateNavigation() {
+  for (const link of $$("#nav a")) {
+    if (link.querySelector(".nav-icon")) continue;
+    const path = NAV_ICONS[link.dataset.icon ?? link.dataset.tab] ?? NAV_ICONS.external;
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("class", "nav-icon");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    icon.innerHTML = `<path d="${path}"/>`;
+    const label = document.createElement("span");
+    label.className = "nav-text";
+    label.append(...[...link.childNodes].filter((node) => !node.classList?.contains("nav-count")));
+    link.prepend(icon, label);
+  }
+}
+
+function setNavOpen(open) {
+  $("#app").classList.toggle("nav-open", open);
+  $("#nav-toggle")?.setAttribute("aria-expanded", String(open));
+  document.body.classList.toggle("nav-locked", open);
+}
+
+const userName = (u) => (u ? u.global_name || u.username || u.id : "—");
+const userTag = (u) =>
+  u
+    ? u.discriminator && u.discriminator !== "0"
+      ? `${u.username}#${u.discriminator}`
+      : `@${u.username}`
+    : "";
+
+const initials = (name) =>
+  String(name || "?")
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+const defaultAvatarIndex = (u) => {
+  try {
+    return u.discriminator && u.discriminator !== "0"
+      ? Number(u.discriminator) % 5
+      : Number((BigInt(u.id) >> 22n) % 6n);
+  } catch {
+    return 0;
+  }
+};
+
+const avatar = (u, cls = "") =>
+  !u
+    ? html`<span class="avatar ${cls}">${initials(userName(u))}</span>`
+    : u.avatar
+      ? html`<img class="avatar ${cls}" src="/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith("a_") ? "gif" : "png"}?size=128" alt="" loading="lazy" />`
+      : html`<img class="avatar ${cls}" src="/embed/avatars/${defaultAvatarIndex(u)}.png" alt="" loading="lazy" />`;
+
+// a server tag the way it looks next to a name: badge icon + tag text
+const tagChip = (guildId, tag, badgeHash) =>
+  html`<span class="tag-chip small">${badgeHash ? html`<img src="/clan-badges/${guildId}/${badgeHash}.png?size=32" alt="" />` : ""}${tag}</span>`;
+
+const guildIcon = (g, cls = "") =>
+  g?.icon
+    ? html`<img class="avatar square ${cls}" src="/icons/${g.id}/${g.icon}.${g.icon.startsWith("a_") ? "gif" : "png"}?size=128" alt="" loading="lazy" />`
+    : html`<span class="avatar square ${cls}">${initials(g?.name)}</span>`;
+
+/* ---------- auth + api ---------- */
+
+const auth = {
+  get token() {
+    try {
+      const own = localStorage.getItem("admin_token");
+      if (own) return own;
+      // reuse the web client's session on the same origin, unless the dashboard was explicitly signed out of
+      if (sessionStorage.getItem("admin_skip_client")) return null;
+      const client = localStorage.getItem("token");
+      return client ? JSON.parse(client) : null;
+    } catch {
+      return null;
+    }
+  },
+  set(token) {
+    try {
+      localStorage.setItem("admin_token", token);
+      sessionStorage.removeItem("admin_skip_client");
+    } catch {
+      /* storage blocked: the session just won't survive a reload */
+    }
+    this.memory = token;
+  },
+  clear({ skipClient = false } = {}) {
+    try {
+      localStorage.removeItem("admin_token");
+      if (skipClient) sessionStorage.setItem("admin_skip_client", "1");
+    } catch {
+      /* ignore */
+    }
+    this.memory = null;
+  },
+  memory: null,
+};
+const currentToken = () => auth.memory || auth.token;
+
+class ApiError extends Error {
+  constructor(status, body) {
+    super(
+      status >= 500
+        ? "Something went wrong on the server. Try again in a moment."
+        : describeError(body) || `Request failed (${status})`,
+    );
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function describeError(body) {
+  if (!body || typeof body !== "object") return null;
+  const fieldErrors = [];
+  const walk = (node, path) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node._errors))
+      node._errors.forEach((e) => fieldErrors.push(`${path}: ${e.message}`));
+    for (const [k, v] of Object.entries(node))
+      if (k !== "_errors") walk(v, path ? `${path}.${k}` : k);
+  };
+  walk(body.errors, "");
+  return fieldErrors.length ? fieldErrors.join("; ") : body.message;
+}
+
+let pageRequests = new AbortController();
+
+async function api(
+  path,
+  { method = "GET", body, auth: useAuth = true, signal: requestSignal } = {},
+) {
+  // FormData goes as multipart, and the browser sets its content type with the boundary
+  const signal =
+    method === "GET"
+      ? requestSignal
+        ? AbortSignal.any([pageRequests.signal, requestSignal])
+        : pageRequests.signal
+      : requestSignal;
+  const multipart = body instanceof FormData;
+  const headers = {};
+  if (body !== undefined && !multipart) headers["Content-Type"] = "application/json";
+  if (useAuth && currentToken()) headers.Authorization = currentToken();
+  const res = await fetch(API + path, {
+    method,
+    headers,
+    signal,
+    body: body !== undefined && !multipart ? JSON.stringify(body) : body,
+  }).catch((error) => {
+    if (signal?.aborted) throw new ApiError(499, { message: "Navigation changed" });
+    throw new ApiError(0, {
+      message: "Couldn't reach the server. Check your connection and try again.",
+    });
+  });
+  const text = await res.text();
+  if (signal?.aborted) throw new ApiError(499, { message: "Navigation changed" });
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { message: text };
+  }
+  if (res.status === 401 && useAuth) {
+    auth.clear();
+    showLogin("Your session expired. Sign in again.");
+    throw new ApiError(res.status, data);
+  }
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
+// run an action, surfacing errors as toasts and disabling the trigger meanwhile
+const formEditVersions = new WeakMap();
+const formControlValues = new WeakMap();
+async function act(button, fn, success) {
+  const form = button?.closest("form");
+  const editVersion = form && formEditVersions.get(form);
+  if (button) button.disabled = true;
+  try {
+    const result = await fn();
+    if (success) {
+      if (form && formEditVersions.get(form) === editVersion) delete form.dataset.dirty;
+      toast(success);
+    }
+    return result;
+  } catch (e) {
+    if (e.status !== 401 && e.status !== 499) toast(e.message, "error");
+    return undefined;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/* ---------- constants ---------- */
+
+const RIGHTS = [
+  ["OPERATOR", 0, "Full access to everything"],
+  ["MANAGE_GUILDS", 2, "Manage every server"],
+  ["MANAGE_MESSAGES", 3, "Edit/delete any visible message"],
+  ["MANAGE_USERS", 7, "Manage users from this dashboard"],
+  ["BYPASS_RATE_LIMITS", 9, "Not rate limited"],
+  ["CREATE_GUILDS", 14, "Create servers"],
+  ["CREATE_INVITES", 15, "Create mass invites"],
+  ["JOIN_GUILDS", 19, "Join servers"],
+  ["SELF_ADD_REACTIONS", 21, "Add reactions"],
+  ["SELF_DELETE_MESSAGES", 22, "Delete own messages"],
+  ["SELF_EDIT_MESSAGES", 23, "Edit own messages"],
+  ["SEND_MESSAGES", 25, "Send messages"],
+  ["KICK_BAN_MEMBERS", 33, "Kick/ban in servers they moderate"],
+  ["SELF_LEAVE_GROUPS", 34, "Leave group DMs"],
+  ["PRESENCE", 35, "Presence routing override"],
+  ["SEND_BACKDATED_EVENTS", 42, "Send backdated events"],
+  ["USE_MASS_INVITES", 43, "Accept mass invites"],
+  ["VIEW_USERS", 51, "View accounts in this dashboard"],
+  ["MODERATE_USERS", 52, "Warn, suspend, disable and ban users and handle reports"],
+  ["VIEW_MODERATION", 53, "Read reports, violations and moderation logs"],
+  ["SUPPORT_USERS", 54, "Account recovery and verification"],
+  ["MANAGE_STAFF", 55, "Manage staff roles below their own"],
+  ["VIEW_AUDIT_LOG", 56, "Read the staff audit log"],
+];
+const ACCESS_LABELS = {
+  settings: "Settings",
+  // LEGACY: status: "Status page", // Checkmate owns the public status page now.
+  system: "System",
+  users: "View users",
+  manage_users: "Manage users",
+  moderate: "Moderate users",
+  support: "Account support",
+  guilds: "Servers",
+  reports: "Reports and moderation logs",
+  messages: "Messages",
+  staff: "Staff roles",
+  audit: "Audit log",
+};
+const staffRoleBadge = (role) =>
+  html`<span class="badge"><span class="dot" style="background:${role.color == null ? "currentColor" : hexColor(role.color)}"></span>${role.name}</span>`;
+const hasRight = (rights, bit) => {
+  try {
+    return (BigInt(rights || 0) & (1n << BigInt(bit))) !== 0n;
+  } catch {
+    return false;
+  }
+};
+
+const GUILD_FEATURES = [
+  "VERIFIED",
+  "PARTNERED",
+  "DISCOVERABLE",
+  "COMMUNITY",
+  "NEWS",
+  "VANITY_URL",
+  "INVITE_SPLASH",
+  "BANNER",
+  "ANIMATED_ICON",
+  "ANIMATED_BANNER",
+  "WELCOME_SCREEN_ENABLED",
+  "MEMBER_VERIFICATION_GATE_ENABLED",
+  "PREVIEW_ENABLED",
+  "ROLE_ICONS",
+  "INTERNAL_EMPLOYEE_ONLY",
+];
+
+const USER_TAGS = [
+  ["none", "No tag", "Bot accounts still show the regular BOT tag."],
+  ["verified_bot", "Verified Bot", "The blurple ✓ BOT tag. Only shows on bot accounts."],
+  ["ai", "AI", "The green AI tag, for any account."],
+  ["verified_ai", "Verified AI", "The green ✓ AI tag, for any account."],
+  [
+    "official",
+    "Official",
+    "The blurple ✓ OFFICIAL tag that Discord puts on its own messages, for any account.",
+  ],
+  ["system", "System", "The blurple ✓ SYSTEM tag, for any account."],
+];
+
+// mirrors how the patched web client draws the tag next to a name
+const nameTag = (tag, isBot) => {
+  if (tag === "official" || tag === "system")
+    return html`<span class="name-tag" title="Official message">${raw(CHECK_ICON)}${tag === "official" ? "OFFICIAL" : "SYSTEM"}</span>`;
+  const verified = tag === "verified_bot" || tag === "verified_ai";
+  const ai = tag === "ai" || tag === "verified_ai";
+  if (!ai && !isBot)
+    return html`
+      <span class="muted">no tag</span>
+    `;
+  return html`<span class="name-tag ${ai ? "ai" : ""}" title="${verified ? (ai ? "Verified AI" : "Verified Bot") : ""}"
+        >${verified ? raw(CHECK_ICON) : ""}${ai ? "AI" : "BOT"}</span
+    >`;
+};
+const CHECK_ICON =
+  '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24"><path fill="currentColor" d="M18.7 7.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4l3.3 3.29 7.3-7.3a1 1 0 0 1 1.4 0Z"/></svg>';
+
+const badgeIcon = (b) =>
+  html`<img class="badge-icon" src="/badge-icons/${b.icon}.png" alt="" loading="lazy" />`;
+
+const STANDINGS = [
+  [100, "All good", "ok"],
+  [200, "Limited", "warn"],
+  [300, "Very limited", "warn"],
+  [400, "At risk", "danger"],
+  [500, "Suspended", "danger"],
+];
+const standingOf = (state) => STANDINGS.find(([v]) => v === state) ?? STANDINGS[0];
+
+const VIOLATION_TYPES = [
+  [3030, "Spam"],
+  [290, "Harassment and bullying"],
+  [320, "Hateful conduct"],
+  [220, "Hate speech"],
+  [210, "Glorifying violence"],
+  [3010, "Malicious conduct"],
+  [711, "Impersonation"],
+  [720, "Ban evasion"],
+  [4010, "Fraud"],
+  [250, "Social engineering"],
+  [240, "Illicit goods"],
+  [230, "Cracked accounts"],
+  [100, "Unsolicited adult content"],
+  [4000, "Non-consensual adult content"],
+  [5305, "Doxxing"],
+  [5440, "Copyright infringement"],
+  [280, "Child safety"],
+  [5090, "Self-harm"],
+  [5411, "Underage user"],
+  [1, "Other"],
+];
+const violationType = (id) => VIOLATION_TYPES.find(([v]) => v === id)?.[1] ?? `Type ${id}`;
+
+const VIOLATION_ACTIONS = [
+  [4, "Warning"],
+  [9, "Limited access"],
+  [1, "Temporary ban"],
+  [0, "Ban"],
+  [2, "Quarantine"],
+  [3, "Verification required"],
+  [13, "Content removed"],
+  [16, "Messages removed"],
+  [14, "Username reset"],
+  [22, "Profile reset"],
+  [5, "Marked as spammer"],
+];
+const APPEAL_REASONS = [
+  "They didn't break the rules",
+  "The decision was too strict or unfair",
+  "They disagree with the penalty",
+  "Something else",
+];
+
+const violationAction = (id) => VIOLATION_ACTIONS.find(([v]) => v === id)?.[1] ?? `Action ${id}`;
+
+const VIOLATION_DURATIONS = [
+  [7, "7 days"],
+  [30, "30 days"],
+  [90, "90 days"],
+  [180, "180 days"],
+  [365, "1 year"],
+  ["", "Permanent"],
+];
+
+const COMPONENT_STATUSES = [
+  ["operational", "Operational", "ok"],
+  ["degraded_performance", "Degraded performance", "warn"],
+  ["partial_outage", "Partial outage", "warn"],
+  ["major_outage", "Major outage", "danger"],
+  ["under_maintenance", "Under maintenance", "info"],
+];
+const componentStatus = (key) =>
+  COMPONENT_STATUSES.find(([k]) => k === key) ?? COMPONENT_STATUSES[0];
+
+const IMPACTS = [
+  ["none", "None", ""],
+  ["minor", "Minor", "warn"],
+  ["major", "Major", "danger"],
+  ["critical", "Critical", "danger"],
+];
+const INCIDENT_STATES = [
+  ["investigating", "Investigating"],
+  ["identified", "Identified"],
+  ["monitoring", "Monitoring"],
+  ["resolved", "Resolved"],
+];
+const MAINTENANCE_STATES = [
+  ["scheduled", "Scheduled"],
+  ["in_progress", "In progress"],
+  ["verifying", "Verifying"],
+  ["completed", "Completed"],
+];
+const RESOLVED = ["resolved", "completed"];
+const stateLabel = (key) =>
+  [...INCIDENT_STATES, ...MAINTENANCE_STATES].find(([k]) => k === key)?.[1] ?? key;
+const stateBadge = (key) =>
+  html`<span class="badge ${RESOLVED.includes(key) ? "ok" : key === "scheduled" ? "info" : "warn"}">${stateLabel(key)}</span>`;
+const impactBadge = (incident) =>
+  incident.impact === "maintenance"
+    ? html`
+        <span class="badge info">Maintenance</span>
+      `
+    : html`<span class="badge ${IMPACTS.find(([k]) => k === incident.impact)?.[2] ?? ""}"
+              >${IMPACTS.find(([k]) => k === incident.impact)?.[1] ?? incident.impact} impact</span
+          >`;
+
+const options = (list, selected) =>
+  list.map(
+    ([value, label]) =>
+      html`<option value="${value}" ${String(value) === String(selected) ? raw("selected") : ""}>${label}</option>`,
+  );
+
+/* ---------- shell ---------- */
+
+const state = { overview: null, me: null };
+
+function showLogin(message) {
+  pageRequests.abort();
+  pageRequests = new AbortController();
+  state.overview = null;
+  state.me = null;
+  $("#app").hidden = true;
+  $("#login").hidden = false;
+  closeDrawer({ discard: true });
+  $("#view").replaceChildren();
+  $("#me").replaceChildren();
+  const err = $("#login-error");
+  err.hidden = !message;
+  err.textContent = message || "";
+  $("#login-form input[name=login]").focus();
+}
+
+function syncBrandIcon() {
+  const image = state.overview.instance.image;
+  const icon = $(".sidebar .brand-icon");
+  if (!image || icon?.getAttribute("src") === image) return;
+  icon?.replaceWith(
+    Object.assign(document.createElement("img"), { className: "brand-icon", src: image, alt: "" }),
+  );
+}
+
+async function boot() {
+  if (!currentToken()) return showLogin();
+  try {
+    const [overview, me] = await Promise.all([api("/admin"), api("/users/@me")]);
+    state.overview = overview;
+    state.me = me;
+  } catch (e) {
+    if (e.status === 401) return;
+    if (e.status === 403 && (e.body?.code === 60003 || e.body?.code === 50001)) {
+      auth.clear();
+      return showLogin(e.message);
+    }
+    if (e.status === 403 || e.body?.code === 50013) {
+      auth.clear();
+      return showLogin("This account doesn't have admin rights on this instance.");
+    }
+    return showLogin(e.message);
+  }
+
+  $("#login").hidden = true;
+  $("#app").hidden = false;
+  $("#brand-name").textContent = state.overview.instance.name;
+  document.title = `${state.overview.instance.name} Admin`;
+  syncBrandIcon();
+  mount(
+    $("#me"),
+    html`${avatar(state.me)}
+            <div class="ident">
+                <div><strong>${userName(state.me)}</strong><span class="muted">${userTag(state.me)}</span></div>
+            </div>`,
+  );
+  decorateNavigation();
+  setupDesignSwitch();
+  filterNavigation();
+  syncNavCounts();
+  route();
+}
+
+/* The login can demand a Cap proof-of-work check (login.requireCaptcha). Load the widget the same way /verify does. */
+function loadCapWidget() {
+  if (customElements.get("cap-widget")) return Promise.resolve();
+  Object.assign(window, {
+    CAP_CUSTOM_WASM_URL: `${API}/auth/cap/cap_wasm_bg.wasm`,
+    CAP_CUSTOM_HASHWX_URL: `${API}/auth/cap/hashwx.wasm`,
+    CAP_PAKO_URL: `${API}/auth/cap/pako.js`,
+    CAP_DISABLE_WIDGET_REF: true,
+  });
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `${API}/auth/cap/widget.js`;
+    script.onload = () => (customElements.get("cap-widget") ? resolve() : reject());
+    script.onerror = reject;
+    document.head.append(script);
+  });
+}
+
+async function askLoginCaptcha(form) {
+  const box = $("#login-cap");
+  const config = await fetch(`${API}/auth/captcha`).then((r) => r.json());
+  const endpoint = config.endpoints?.login ?? config.endpoint;
+  if (!endpoint) throw new Error("The sign-in check isn't configured on this instance.");
+  await loadCapWidget();
+  const widget = document.createElement("cap-widget");
+  widget.setAttribute("data-cap-api-endpoint", endpoint);
+  widget.setAttribute("data-cap-disable-haptics", "");
+  widget.addEventListener("solve", (event) => {
+    form.dataset.captcha = event.detail.token;
+    box.replaceChildren();
+    form.requestSubmit();
+  });
+  box.replaceChildren(widget);
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const button = $("button[type=submit]", form);
+  const data = Object.fromEntries(new FormData(form));
+  const err = $("#login-error");
+  err.hidden = true;
+  button.disabled = true;
+  try {
+    let result;
+    if (form.dataset.ticket)
+      result = await api("/auth/mfa/totp", {
+        method: "POST",
+        body: { code: data.code, ticket: form.dataset.ticket },
+        auth: false,
+      });
+    else
+      result = await api("/auth/login", {
+        method: "POST",
+        body: {
+          login: data.login,
+          password: data.password,
+          undelete: false,
+          ...(form.dataset.captcha ? { captcha_key: form.dataset.captcha } : {}),
+        },
+        auth: false,
+      });
+    delete form.dataset.captcha; // a Cap token works once
+
+    if (result.mfa && result.ticket) {
+      form.dataset.ticket = result.ticket;
+      $("#mfa-field").hidden = false;
+      $("#mfa-field input").required = true;
+      $("#mfa-field input").focus();
+      return;
+    }
+    if (!result.token)
+      throw new Error(
+        "This account needs a sign-in method this page doesn't support (security key).",
+      );
+    auth.set(result.token);
+    delete form.dataset.ticket;
+    form.reset();
+    $("#mfa-field").hidden = true;
+    await boot();
+  } catch (ex) {
+    delete form.dataset.captcha;
+    if (ex.body?.captcha_service === "cap") {
+      err.textContent = "Complete the check below to sign in.";
+      err.hidden = false;
+      try {
+        await askLoginCaptcha(form);
+      } catch (capError) {
+        err.textContent = capError.message || "The sign-in check didn't load. Refresh and try again.";
+      }
+    } else {
+      err.textContent = ex.message;
+      err.hidden = false;
+    }
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("#logout").addEventListener("click", () => {
+  // only drops the dashboard's session; the web client stays signed in
+  auth.clear({ skipClient: true });
+  state.overview = null;
+  showLogin();
+});
+
+/* ---------- router ---------- */
+
+const CAP_CONTEXTS = [
+  ["register", "Registration"],
+  ["login", "Sign-in"],
+  ["passwordReset", "Password reset"],
+];
+
+const TABS = {
+  invites: renderInstanceInvites,
+  overview: renderOverview,
+  settings: renderSettings,
+  users: renderUsers,
+  badges: renderBadges,
+  experiments: renderExperiments,
+  games: renderGames,
+  store: renderStore,
+  stickers: renderStickerPacks,
+  announcements: renderAnnouncements,
+  "whats-new": renderWhatsNew,
+  connections: renderConnections,
+  official: renderOfficialInbox,
+  guilds: renderGuilds,
+  reports: renderReports,
+  "ai-moderation": renderAiModeration,
+  automod: renderAutomodAppeals,
+  // LEGACY: status: renderStatus, // Kept below as commented reference; not used.
+  system: renderSystem,
+  performance: renderPerformance,
+};
+
+let activeHash = location.hash;
+function route() {
+  if (!state.overview) return;
+  let [tab, sub = ""] = location.hash.replace(/^#\/?/, "").split("/");
+  const link = $(`#nav a[data-tab="${CSS.escape(tab || "")}"]`);
+  if (!TABS[tab] || !link || (link.dataset.access && !state.overview.access[link.dataset.access]))
+    tab = "overview";
+  if (
+    !closeDrawer() ||
+    ($("form[data-dirty]", $("#view")) && !confirm("Discard unsaved changes?"))
+  ) {
+    history.replaceState(null, "", activeHash);
+    return;
+  }
+  const candidates = $$("#nav a").filter((a) => a.dataset.tab === tab);
+  const current = candidates.find((a) => a.dataset.sub && a.dataset.sub === sub) ?? candidates.find((a) => !a.dataset.sub);
+  for (const a of $$("#nav a")) {
+    a.classList.toggle("active", a === current);
+    if (a === current) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  current?.closest(".nav-group")?.classList.remove("collapsed");
+  current?.closest(".nav-group")?.querySelector(".nav-label")?.setAttribute("aria-expanded", "true");
+  activeHash = location.hash;
+  setNavOpen(false);
+  pageRequests.abort();
+  pageRequests = new AbortController();
+  const view = $("#view").cloneNode(false);
+  $("#view").replaceWith(view);
+  mount(
+    view,
+    html`
+      <div class="spinner" role="status"><span class="spinner-ring" aria-hidden="true"></span>Loading…</div>
+    `,
+  );
+  TABS[tab](view).catch((e) => {
+    if (e.status !== 401 && e.status !== 499) {
+      mount(
+        view,
+        html`<div class="card state-card error-state" role="alert">
+                    <span class="state-icon" aria-hidden="true">!</span>
+                    <h2>Something went wrong</h2>
+                    <p class="muted">${e.message || "This section couldn't load."}</p>
+                    <button class="btn primary" type="button" data-retry>Try again</button>
+                </div>`,
+      );
+      $("[data-retry]", view)?.addEventListener("click", () => route());
+    }
+  });
+}
+window.addEventListener("hashchange", route);
+
+document.addEventListener("click", (event) => {
+  const option = event.target.closest?.("[data-design]");
+  if (option && !option.disabled) chooseDesign(option.dataset.design);
+  const scheme = event.target.closest?.("[data-scheme]");
+  if (scheme) chooseScheme(scheme.dataset.scheme);
+  if (event.target.closest?.("#nav-toggle")) setNavOpen(!$("#app").classList.contains("nav-open"));
+  if (event.target.closest?.("[data-nav-close]")) setNavOpen(false);
+  const dialog = $("#confirm-dialog");
+  if (dialog?.open && event.target === dialog) dialog.close("");
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && $("#app")?.classList.contains("nav-open")) setNavOpen(false);
+});
+
+/* ---------- drawer ---------- */
+
+let drawerReturnFocus;
+let drawerScrollState;
+function openDrawer(title, content) {
+  if (!$("#drawer").hidden && !closeDrawer()) return null;
+  drawerReturnFocus = document.activeElement;
+  const fresh = $("#drawer-body").cloneNode(false);
+  $("#drawer-body").replaceWith(fresh);
+  $("#drawer-title").textContent = title;
+  mount($("#drawer-body"), content);
+  $("#drawer").hidden = false;
+  $("#app").inert = true;
+  drawerScrollState = ["overflow-x", "overflow-y"].map((property) => ({
+    property,
+    value: document.body.style.getPropertyValue(property),
+    priority: document.body.style.getPropertyPriority(property),
+  }));
+  document.body.style.overflow = "hidden";
+  $(".drawer-head button").focus();
+  return $("#drawer-body");
+}
+function closeDrawer({ discard = false } = {}) {
+  if ($("#drawer").hidden) return true;
+  if (!discard && $("form[data-dirty]", $("#drawer")) && !confirm("Discard unsaved changes?"))
+    return false;
+  $("#drawer").hidden = true;
+  $("#app").inert = false;
+  for (const { property, value, priority } of drawerScrollState) {
+    if (value) document.body.style.setProperty(property, value, priority);
+    else document.body.style.removeProperty(property);
+  }
+  drawerScrollState = undefined;
+  const returnFocus = [
+    drawerReturnFocus,
+    $("#nav-search"),
+    $("#login-form input[name=login]"),
+  ].find(
+    (element) =>
+      element &&
+      element !== document.body &&
+      element.isConnected &&
+      !element.matches(":disabled, [aria-disabled=true]") &&
+      !element.closest("[inert]") &&
+      getComputedStyle(element).visibility === "visible" &&
+      element.getClientRects().length,
+  );
+  returnFocus?.focus();
+  drawerReturnFocus = undefined;
+  $("#drawer-body").innerHTML = "";
+  return true;
+}
+$("#drawer").addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]")) closeDrawer();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer();
+});
+
+const NAV_COLLAPSED_KEY = "dawgcord-admin-nav-collapsed";
+function collapsedGroups() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAV_COLLAPSED_KEY) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((name) => typeof name === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+function setGroupCollapsed(group, collapsed, save = true) {
+  group.classList.toggle("collapsed", collapsed);
+  $(".nav-label", group)?.setAttribute("aria-expanded", String(!collapsed));
+  if (!save || !group.dataset.group) return;
+  const groups = collapsedGroups();
+  if (collapsed) groups.add(group.dataset.group);
+  else groups.delete(group.dataset.group);
+  try {
+    localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify([...groups]));
+  } catch {}
+}
+{
+  const saved = collapsedGroups();
+  for (const group of $$(".nav-group")) if (saved.has(group.dataset.group)) setGroupCollapsed(group, true, false);
+  $("#nav").addEventListener("click", (event) => {
+    const label = event.target.closest(".nav-label");
+    if (!label) return;
+    const group = label.closest(".nav-group");
+    setGroupCollapsed(group, !group.classList.contains("collapsed"));
+  });
+}
+function filterNavigation() {
+  const query = $("#nav-search").value.trim().toLowerCase();
+  const words = query.split(/\s+/).filter(Boolean);
+  for (const link of $$("#nav a")) {
+    const allowed = !link.dataset.access || state.overview?.access[link.dataset.access];
+    const haystack = `${link.textContent} ${link.dataset.keywords ?? ""} ${$(".nav-label", link.closest(".nav-group"))?.textContent ?? ""}`.toLowerCase();
+    link.hidden = !allowed || !words.every((word) => haystack.includes(word));
+  }
+  $("#nav").classList.toggle("searching", words.length > 0);
+  for (const group of $$(".nav-group")) {
+    const visible = $$("a", group).filter((link) => !link.hidden);
+    group.hidden = !visible.length;
+    for (const link of $$("a", group)) {
+      link.classList.toggle("first-visible", link === visible[0]);
+      link.classList.toggle("last-visible", link === visible.at(-1));
+    }
+  }
+  $("#nav-empty").hidden = $$("#nav a").some((link) => !link.hidden);
+}
+$("#nav-search").addEventListener("input", filterNavigation);
+function markFormDirty(event) {
+  const form = event.target.closest("form");
+  if (form && form.id !== "login-form" && !form.hasAttribute("data-action-form")) {
+    const control = event.target;
+    const value =
+      control.type === "file"
+        ? control.files
+        : ["checkbox", "radio"].includes(control.type)
+          ? control.checked
+          : control.multiple && control.selectedOptions
+            ? JSON.stringify(Array.from(control.selectedOptions, (option) => option.value))
+            : control.value;
+    if (
+      event.type === "change" &&
+      value !== undefined &&
+      formControlValues.has(control) &&
+      formControlValues.get(control) === value
+    )
+      return;
+    formControlValues.set(control, value);
+    form.dataset.dirty = "true";
+    formEditVersions.set(form, (formEditVersions.get(form) || 0) + 1);
+  }
+}
+document.addEventListener("input", markFormDirty);
+document.addEventListener("change", markFormDirty);
+window.addEventListener("beforeunload", (event) => {
+  if ($("form[data-dirty]")) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !$("#app").inert) {
+    event.preventDefault();
+    $("#nav-search").focus();
+    $("#nav-search").select();
+  }
+  if (event.key === "Tab" && !$("#drawer").hidden) {
+    const focusable = $$(
+      "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]",
+      $("#drawer"),
+    ).filter((el) => el.getClientRects().length);
+    const first = focusable[0],
+      last = focusable.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
+});
+
+/* ---------- overview ---------- */
+
+async function renderOverview(view) {
+  const o = await api("/admin");
+  state.overview = o;
+  syncNavCounts();
+  const status = await api("/status/summary.json", { auth: false }).catch(() => null);
+  const downMonitors = status && status.status?.indicator !== "unknown"
+    ? fmtNumber((status.components ?? []).filter((component) => component.checkmate_status === "down").length)
+    : "—";
+  const STAT_ICONS = {
+    Users: NAV_ICONS.users,
+    Servers: NAV_ICONS.guilds,
+    Messages: NAV_ICONS.official,
+    Memberships: NAV_ICONS.invites,
+    "Disabled accounts": NAV_ICONS.automod,
+    "Down monitors": NAV_ICONS.performance,
+    "Open reports": NAV_ICONS.reports,
+  };
+  const stat = (label, value, href) => html`
+        <a class="card stat${href ? " is-link" : ""}" ${href ? raw(`href="${escapeHtml(href)}"`) : ""} style="text-decoration:none;color:inherit">
+            <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${STAT_ICONS[label] ?? NAV_ICONS.overview}"></path></svg></span>
+            <div class="muted">${label}</div>
+            <div class="value">${value}</div>
+        </a>
+    `;
+
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>${o.instance.name}</h1>
+                    <p class="muted">${o.instance.description || "No description set."}</p>
+                </div>
+                ${
+                  o.access.settings
+                    ? html`
+                        <a class="btn" href="#/settings">Edit site settings</a>
+                      `
+                    : ""
+                }
+            </div>
+            <div class="stack">
+                <div class="stats">
+                    ${stat("Users", fmtNumber(o.counts.users), o.access.users ? "#/users" : null)}
+                    ${stat("Servers", fmtNumber(o.counts.guilds), o.access.guilds ? "#/guilds" : null)} ${stat("Messages", fmtNumber(o.counts.messages))}
+                    ${stat("Memberships", fmtNumber(o.counts.members))} ${stat("Disabled accounts", fmtNumber(o.counts.disabled_users), o.access.users ? "#/users" : null)}
+                    ${stat("Down monitors", downMonitors, "/status")}
+                    ${o.access.reports ? stat("Open reports", fmtNumber(o.counts.open_reports), "#/reports") : ""}
+                </div>
+                <p class="muted">Counts sampled ${fmtDate(o.counts_sampled_at)}. Refresh every ${o.counts_refresh_seconds ?? 30} seconds.</p>
+                <div class="card">
+                    <h3>Instance</h3>
+                    <div class="list">
+                        <div class="list-item">
+                            <span class="grow muted">Public status</span
+                            >${status ? html`<span class="badge ${status.status.indicator === "none" ? "ok" : status.status.indicator === "maintenance" ? "info" : "warn"}"><span class="dot"></span>${status.status.description}</span>` : "—"}
+                        </div>
+                        <div class="list-item"><span class="grow muted">Uptime</span><span>${fmtDuration(o.uptime)}</span></div>
+                        <div class="list-item"><span class="grow muted">Revision</span><code>${o.revision?.rev?.slice(0, 10) ?? "unknown"}</code></div>
+                        <div class="list-item"><span class="grow muted">Instance ID</span><code>${o.instance.id}</code></div>
+                        <div class="list-item">
+                            <span class="grow muted">Your access</span
+                            ><span class="badges"
+                                >${Object.entries(o.access)
+                                  .filter(([k, v]) => v && k !== "operator")
+                                  .map(([k]) => html`<span class="badge accent">${ACCESS_LABELS[k] ?? k}</span>`)}</span
+                            >
+                        </div>
+                        ${
+                          o.access.operator || o.staff_roles?.length
+                            ? html`<div class="list-item">
+                                  <span class="grow muted">Your staff roles</span
+                                  ><span class="badges">${o.access.operator ? html`<span class="badge accent">Operator</span>` : ""}${(o.staff_roles ?? []).map(staffRoleBadge)}</span>
+                              </div>`
+                            : ""
+                        }
+                    </div>
+                </div>
+            </div>
+        `,
+  );
+}
+
+/* ---------- settings ---------- */
+
+const CAP_MODES = [
+  ["core", "Cap core (default)"],
+  ["standalone", "Cap Standalone server"],
+];
+
+const RATE_LIMITS = [
+  ["ip", "Per IP, signed out", "Every request from an IP without an account"],
+  ["global", "Per account", "Every request from a signed-in account"],
+  ["error", "Failed requests per IP", "Requests answered with 401, 403 or 429"],
+  ["login", "Sign-in attempts", "Also covers two-factor, password reset and verification"],
+  ["register", "Registrations per IP", "Only successful sign-ups count"],
+];
+
+const RESOURCE_LIMITS = {
+  user: [
+    "Account limits",
+    [
+      ["maxGuilds", "Joined servers"],
+      ["maxUsername", "Username characters"],
+      ["maxFriends", "Friends"],
+      ["maxBio", "Bio characters"],
+      ["maxPronouns", "Pronoun characters"],
+    ],
+  ],
+  guild: [
+    "Server limits",
+    [
+      ["maxRoles", "Roles"],
+      ["maxEmojis", "Emojis"],
+      ["maxStickers", "Stickers"],
+      ["maxMembers", "Members"],
+      ["maxChannels", "Channels"],
+      ["maxBulkBanUsers", "Users per bulk ban"],
+      ["maxChannelsInCategory", "Channels per category"],
+    ],
+  ],
+  message: [
+    "Message limits",
+    [
+      ["maxCharacters", "Message characters"],
+      ["maxTTSCharacters", "Text-to-speech characters"],
+      ["maxReactions", "Reactions"],
+      ["maxAttachments", "Attachments"],
+      ["maxAttachmentSize", "Attachment bytes"],
+      ["maxBulkDelete", "Messages per bulk delete"],
+      ["maxEmbedDownloadSize", "Embed download bytes"],
+      ["maxPreloadCount", "Preloaded channels"],
+      ["maxEmbeds", "Embeds"],
+      ["maxEmbedCharacters", "Embed characters"],
+    ],
+  ],
+  channel: [
+    "Channel limits",
+    [
+      ["maxPins", "Pinned messages"],
+      ["maxTopic", "Topic characters"],
+      ["maxWebhooks", "Webhooks"],
+      ["maxName", "Name characters"],
+      ["maxGroupDmRecipients", "Group DM participants"],
+    ],
+  ],
+};
+
+const E2EE_LIMITS = [
+  [
+    "maxEnvelopeBytes",
+    "Largest encrypted message",
+    "Bytes. Discord-sized messages fit in the default 65536.",
+    1024,
+  ],
+  [
+    "maxEnvelopeDevices",
+    "Devices per encrypted message",
+    "How many recipient devices one message can be encrypted for.",
+    1,
+  ],
+  [
+    "pendingDeviceTtlHours",
+    "Unapproved device lifetime",
+    "Hours before a browser that was never approved is revoked.",
+    1,
+  ],
+  [
+    "deviceRegistrationsPerHour",
+    "New devices per hour",
+    "Per account. Re-signing a known device doesn't count.",
+    1,
+  ],
+  [
+    "deviceUpdatesPerHour",
+    "Device updates per hour",
+    "Per account, for re-signing devices that already exist.",
+    1,
+  ],
+  [
+    "keyQueriesPerMinute",
+    "Key lookups per minute",
+    "Per account, for fetching other people's device keys.",
+    1,
+  ],
+];
+
+const getPath = (obj, path) => path.split(".").reduce((o, k) => o?.[k], obj);
+const setPath = (obj, path, value) => {
+  const keys = path.split(".");
+  const last = keys.pop();
+  keys.reduce((o, k) => (o[k] ??= {}), obj)[last] = value;
+};
+
+const CONNECTION_FIELD_LABELS = { clientId: "Client ID", clientSecret: "Client secret", apiKey: "API key", sharedSecret: "Shared secret" };
+const CONNECTION_ORIGIN_SOURCES = {
+  apiEndpoint: "the public API endpoint",
+  serverName: "the server name",
+  frontPage: "the homepage URL",
+};
+const CONNECTION_CALLBACK_LABELS = { steam: "Return URL", bluesky: "Client metadata URL" };
+const CONNECTION_CALLBACK_HINTS = {
+  steam: "Steam uses OpenID, so there is no app to register. People are sent back here after signing in.",
+  bluesky: "Bluesky reads this file to identify the instance. It must be reachable over public https.",
+};
+const connectionOriginWarning = (origin) => {
+  if (!origin) return html`<p><span class="badge danger"><span class="dot"></span>No public address, so no provider can send people back.</span></p>`;
+  const { protocol, hostname } = new URL(origin);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(hostname) || hostname.endsWith(".localhost"))
+    return html`<p><span class="badge warn"><span class="dot"></span>This is a local address. Providers can only send back browsers on this machine.</span></p>`;
+  if (protocol !== "https:") return html`<p><span class="badge warn"><span class="dot"></span>Most providers only accept https callback URLs.</span></p>`;
+  return "";
+};
+
+async function renderSettings(view) {
+  const s = await api("/admin/settings");
+  const gifs = await api("/admin/gifs");
+  const connections = await api("/admin/connections");
+  const text = (path, label, hint, type = "text", placeholder = "") =>
+    html`<label
+            >${label}${hint ? html`<span class="hint">${hint}</span>` : ""}<input type="${type}" name="${path}" value="${getPath(s, path) ?? ""}" placeholder="${placeholder}"
+        /></label>`;
+  const number = (path, label, hint, min = 0) =>
+    html`<label
+            >${label}${hint ? html`<span class="hint">${hint}</span>` : ""}<input
+                type="number"
+                data-number
+                name="${path}"
+                min="${min}"
+                step="1"
+                value="${getPath(s, path) ?? ""}"
+                required
+        /></label>`;
+  const toggle = (path, label, hint) =>
+    html`<label class="toggle"
+            ><input type="checkbox" name="${path}" ${getPath(s, path) ? raw("checked") : ""} /><span>${label}${hint ? html`<span class="hint">${hint}</span>` : ""}</span></label
+        >`;
+  const invertedToggle = (path, label, hint) =>
+    html`<label class="toggle"
+            ><input type="checkbox" name="${path}" data-inverted ${getPath(s, path) ? "" : raw("checked")} /><span>${label}${hint ? html`<span class="hint">${hint}</span>` : ""}</span></label
+        >`;
+  const vpnOn = s.register.enableIpData || s.login.blockVpn;
+  const vpnReady = s.externalRequests.thirdParty && s.ipdata.key_set;
+  const vpnState = vpnOn
+    ? vpnReady
+      ? html`<span class="badge ok"><span class="dot"></span>Active</span>`
+      : html`<span class="badge warn"><span class="dot"></span>Enabled but incomplete</span>`
+    : html`<span class="badge"><span class="dot"></span>Off</span>`;
+  const vpnWarnings = [
+    ...(s.externalRequests.thirdParty ? [] : ["Turn on <strong>Allow configured third-party integrations</strong> under External requests, or no address is checked."]),
+    ...(s.ipdata.key_set ? [] : ["Add an ipdata.co API key, or no address is checked."]),
+    ...(s.network.forwardedFor
+      ? []
+      : ["The server doesn't read a forwarded-for header, so every check sees the proxy's address. Set <code>security.forwardedFor</code> to <code>X-Forwarded-For</code> and <code>security.trustedProxies</code> to your reverse proxy (the Docker setup does both). Behind Cloudflare, the bundled Caddyfile passes the visitor's address on."]),
+  ];
+  const captchaState =
+    s.captcha.active || s.register.requireCaptcha
+      ? html`<span class="badge ok"><span class="dot"></span>${s.register.requireCaptcha ? "Signup verification active" : "Active"}</span>`
+      : s.captcha.enabled
+        ? html`
+            <span class="badge warn"><span class="dot"></span>Enabled but incomplete</span>
+          `
+        : html`
+            <span class="badge"><span class="dot"></span>Off</span>
+          `;
+
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Site settings</h1>
+                    <p class="muted">Instance information, how the web client is branded, who can sign up, and the limits that protect the instance.</p>
+                </div>
+            </div>
+            <form id="settings-form" class="stack">
+                <div class="settings-jump" aria-label="Settings shortcuts">
+                    <a href="#/settings" data-settings-target="settings-instance">Instance</a><a href="#/settings" data-settings-target="settings-appearance">Appearance</a
+                    ><a href="#/settings" data-settings-target="settings-branding">Branding</a
+                    ><a href="#/settings" data-settings-target="settings-registration">Registration</a
+                    ><a href="#/settings" data-settings-target="settings-vpn">VPN blocking</a
+                    ><a href="#/settings" data-settings-target="settings-connections">Connections</a
+                    ><a href="#/settings" data-settings-target="settings-limits">Feature limits</a>
+                </div>
+                <div class="card">
+                    <h2>External requests</h2>
+                    <p class="muted">Local files and cached assets remain available. By default, only Discord's existing decoration artwork can be downloaded.</p>
+                    <div class="stack">
+                        ${toggle("externalRequests.discordDecorations", "Download existing Discord decoration artwork", "Avatar decorations, nameplates and profile effects. Shop items remain free.")}
+                        ${toggle("externalRequests.discordAssetFallback", "Download other missing Discord assets")}
+                        ${toggle("externalRequests.discordClientAssets", "Download missing Discord client assets while browsing")}
+                        ${toggle("externalRequests.discordGames", "Refresh the games list from Discord")}
+                        ${toggle("externalRequests.discordTemplates", "Import server templates from Discord")}
+                        ${toggle("externalRequests.discordStickerPacks", "Import standard sticker packs from Discord")}
+                        ${toggle("externalRequests.discordBadDomains", "Download Discord's blocked-domain list")}
+                        ${toggle("externalRequests.thirdParty", "Allow configured third-party integrations", "Also requires configuring each provider. Leave off for local operation.")}
+                    </div>
+                </div>
+                <div class="card" id="settings-gifs">
+                    <h2>GIF search</h2>
+                    <p class="muted">Klipy is the default. These providers work independently of other third-party integrations. Keys stay on the server.</p>
+                    <label class="toggle"><input id="gif-enabled" type="checkbox" ${gifs.enabled ? raw("checked") : ""} /><span>Enable GIF search</span></label>
+                    <label
+                        >Default provider<select id="gif-default">
+                            ${options(
+                              [
+                                ["klipy", "Klipy"],
+                                ["tenor", "Tenor"],
+                              ],
+                              gifs.defaultProvider,
+                            )}
+                        </select></label
+                    >
+                    <div class="form-grid">
+                        ${["klipy", "tenor"].map(
+                          (provider) =>
+                            html`<div class="stack">
+                                    <label class="toggle"
+                                        ><input id="gif-${provider}-enabled" type="checkbox" ${gifs[provider].enabled ? raw("checked") : ""} /><span
+                                            >Enable ${provider === "klipy" ? "Klipy" : "Tenor"}</span
+                                        ></label
+                                    ><label
+                                        >${provider === "klipy" ? "Klipy" : "Tenor"} API key<span class="hint"
+                                            >${gifs[provider].key_set ? "A key is configured. Leave blank to keep it." : "No key configured."}${provider === "tenor" ? " Uses Vencord's public key by default." : " Get a key from partner.klipy.com."}</span
+                                        ><input id="gif-${provider}-key" type="password" autocomplete="new-password" /></label
+                                    ><label class="toggle"><input id="gif-${provider}-clear" type="checkbox" /><span>Remove configured key</span></label>
+                                    <p class="muted">${gifs.providers[provider]?.available ? "Configured and ready" : "Not configured"}</p>
+                                </div>`,
+                        )}
+                    </div>
+                    <button class="btn" type="button" id="gif-save">Save GIF settings</button>
+                    <p class="hint">Google announced Tenor API retirement. This compatibility provider uses the same endpoint as Vencord; availability depends on Tenor.</p>
+                </div>
+                <div class="card" id="settings-connections">
+                    <h2>Connected accounts</h2>
+                    <p class="muted">
+                        Providers people can link in User Settings, Connections. Each one also needs third-party integrations on, and most need an app registered with the provider.
+                        Secrets stay on the server.
+                    </p>
+                    <div class="stack" id="connections-general">
+                        <label class="toggle"
+                            ><input type="checkbox" id="connections-third-party" ${connections.third_party ? raw("checked") : ""} /><span
+                                >Allow third-party connections<span class="hint">Every provider stays hidden from User Settings while this is off.</span></span
+                            ></label
+                        >
+                        <label
+                            >Public address for callbacks<span class="hint"
+                                >Providers send people back to this address after they sign in. Leave blank to use the public API endpoint. Now using
+                                ${connections.callback_origin ?? "nothing, so sign-ins can't finish"}${connections.callback_origin_source && connections.callback_origin_source !== "connectionsOrigin"
+                                  ? ` from ${CONNECTION_ORIGIN_SOURCES[connections.callback_origin_source]}`
+                                  : ""}.</span
+                            ><input type="text" id="connections-origin" value="${connections.connections_origin ?? ""}" placeholder="https://example.com" spellcheck="false" autocomplete="off"
+                        /></label>
+                        ${connectionOriginWarning(connections.callback_origin)}
+                        <button class="btn" type="button" id="connections-general-save">Save connection settings</button>
+                    </div>
+                    ${connections.connections.map(
+                      (provider) =>
+                        html`<details class="settings-section" data-connection="${provider.id}">
+                                <summary>
+                                    ${provider.name}
+                                    ${provider.available
+                                      ? html`<span class="badge ok"><span class="dot"></span>Available</span>`
+                                      : provider.enabled && !provider.configured
+                                        ? html`<span class="badge warn"><span class="dot"></span>Needs credentials</span>`
+                                        : html`<span class="badge"><span class="dot"></span>Off</span>`}
+                                </summary>
+                                <div class="stack">
+                                    <label class="toggle"
+                                        ><input type="checkbox" data-connection-enabled ${provider.enabled ? raw("checked") : ""} /><span>Let people connect ${provider.name}</span></label
+                                    >
+                                    ${provider.fields.map((field) =>
+                                      field.secret
+                                        ? html`<label
+                                                >${CONNECTION_FIELD_LABELS[field.name] ?? field.name}<span class="hint">${field.set ? "A value is set. Leave blank to keep it." : "Not set."}</span
+                                                ><input type="password" autocomplete="new-password" data-connection-field="${field.name}" /></label
+                                            ><label class="toggle"
+                                                ><input type="checkbox" data-connection-clear="${field.name}" /><span
+                                                    >Remove the ${(CONNECTION_FIELD_LABELS[field.name] ?? field.name).toLowerCase()}</span
+                                                ></label
+                                            >`
+                                        : html`<label
+                                            >${CONNECTION_FIELD_LABELS[field.name] ?? field.name}<input
+                                                type="text"
+                                                data-connection-field="${field.name}"
+                                                value="${field.value ?? ""}"
+                                          /></label>`,
+                                    )}
+                                    ${provider.id === "domain"
+                                      ? html`<p class="hint">Domains are verified with a DNS TXT record or a file on the domain, so there is nothing to register.</p>`
+                                      : html`<label
+                                            >${CONNECTION_CALLBACK_LABELS[provider.id] ?? "Redirect URL"}<span class="hint"
+                                                >${CONNECTION_CALLBACK_HINTS[provider.id] ?? "Register this exact address in the provider's app settings."}</span
+                                            ><span class="copy-row"
+                                                ><input type="text" readonly value="${provider.link_url}" /><button class="btn" type="button" data-copy-connection-url>Copy</button></span
+                                            ></label
+                                        >`}
+                                    ${provider.setup_url ? html`<p class="hint"><a href="${provider.setup_url}" target="_blank" rel="noreferrer">Open ${provider.name}'s developer page</a></p>` : ""}
+                                    <button class="btn" type="button" data-connection-save>Save ${provider.name}</button>
+                                </div>
+                            </details>`,
+                    )}
+                </div>
+                <div class="card" id="settings-limits">
+                    <h2>Feature limits</h2>
+                    <p class="muted">Control the limits used by accounts, servers, messages and channels.</p>
+                    ${Object.entries(RESOURCE_LIMITS).map(
+                      ([section, [label, fields]]) =>
+                        html`<details class="settings-section">
+                                <summary>${label}</summary>
+                                <div class="form-grid">${fields.map(([key, name]) => number(`limits.${section}.${key}`, name, "", 1))}</div>
+                            </details>`,
+                    )}
+                    <label
+                        >Default server features<span class="hint">One per line. Used when new servers are created.</span
+                        ><textarea name="guild.defaultFeatures" data-lines>${(s.guild.defaultFeatures ?? []).join("\n")}</textarea>
+                    </label>
+                    ${toggle("guild.publicThreadsInvitable", "Let members invite others to public threads")}
+                    ${toggle("limits.channel.allowSlowmodeBypass", "Allow moderators to bypass slowmode", "Members with Manage Messages, Manage Channels or Bypass Slowmode can send without waiting. Server owners and administrators always can.")}
+                    ${toggle("guild.discovery.hideJoinedGuilds", "Hide servers people are in from Discovery", "Off is how Discord works. When it's on, whoever adds a server to Discovery never sees it there.")}
+                    ${text("guild.discovery.officialGuildId", "Official server", "Server ID featured at the top of Discovery. People who aren't in it join with one click; members go straight to it. Empty hides the card.", "text", "123456789012345678")}
+                </div>
+                <div class="card">
+                    <h2 id="settings-instance">Instance information</h2>
+                    <div class="form-grid">
+                        <label>Instance name<input name="general.instanceName" value="${s.general.instanceName}" required maxlength="100" /></label>
+                        ${text("general.image", "Icon URL", "Fallback icon when the client icon below is empty", "url")}
+                        <label class="span">Description<textarea name="general.instanceDescription" maxlength="1000">${s.general.instanceDescription ?? ""}</textarea></label>
+                        ${text("general.frontPage", "Homepage URL", "Linked from the status page", "url")}
+                        ${text("general.tosPage", "Terms of service URL", "Opened from every Terms of Service link in the client", "url")}
+                        ${text("general.privacyPage", "Privacy policy URL", "Falls back to the terms of service URL", "url")}
+                        ${text("general.guidelinesPage", "Community guidelines URL", "Falls back to the terms of service URL", "url")}
+                        ${text("general.correspondenceEmail", "Contact email", "", "email")}
+                        ${text("general.correspondenceUserID", "Contact user ID", "The account users can message for help")}
+                    </div>
+                </div>
+                <div class="card" id="settings-appearance">
+                    <h2>Public website appearance</h2>
+                    <p class="muted" style="margin:0 0 14px">
+                        Choose a seasonal look for the public website, including its seasonal logo details. This does not restyle the Discord-style chat client or change its in-app branding. Choose None to keep the current default design.
+                    </p>
+                    <label
+                        >Seasonal theme<span class="hint">Changes take effect on the next page load across the homepage and public website pages.</span
+                        ><select name="general.siteSeason">
+                            ${options(
+                              [
+                                ["none", "None — current website design"],
+                                ["christmas", "Winter / Christmas — snow and holiday details"],
+                                ["halloween", "Halloween — spooky purple and orange"],
+                                ["summer", "Summer — warm, sunny colors"],
+                              ],
+                              s.general.siteSeason ?? "none",
+                            )}
+                        </select></label
+                    >
+                </div>
+                <div class="card">
+                    <h2 id="settings-branding">Web client branding</h2>
+                    <p class="muted" style="margin:0 0 14px">
+                        What the bundled web client shows instead of Discord's name and artwork. Open clients pick it up on their next reload.
+                    </p>
+                    <div class="form-grid">
+                        <label
+                            >Name in the client<span class="hint">Replaces "Discord" in titles and text</span
+                            ><input name="client.instanceName" value="${s.client.instanceName}" required maxlength="100"
+                        /></label>
+                        ${text("client.icon", "Square icon", "A URL, or a file path relative to the server folder. Used for the favicon, avatars and the app icon.", "text", "assets/icon.png")}
+                        ${text("client.logo", "Wordmark logo", "A URL or file path. Shown where Discord shows its wordmark; empty draws the name next to the icon.", "text")}
+                        ${text("client.helpUrl", "Help center URL", "Where help links go. Empty hides them.", "url", "https://")}
+                        ${text("client.activityApplicationHost", "Activity host", "Host that serves embedded activities. Empty uses this instance.", "text", "activities.example.com")}
+                    </div>
+                    <div class="stack" style="margin-top:16px">
+                        ${toggle("client.equicordStaffOnly", "Equicord for staff only", "Hides the Equicord settings, plugin, theme and Quick CSS screens from everyone without admin panel access, and resets their Equicord setup to this instance's plugin selection on every load. Staff keep full access. The instance's own plugins keep working for everyone.")}
+                    </div>
+                </div>
+                <div class="card">
+                    <h2 id="settings-loading">Loading screen</h2>
+                    <p class="muted">Customize the loading screen for everyone on this instance. Changes appear after reload.</p>
+                    <label>Did you know? tips<span class="hint">One tip per line, up to 100 tips of 500 characters each. Leave empty to use the built-in tips.</span><textarea id="loading-tips" name="client.loadingTips" data-lines rows="5">${(s.client.loadingTips ?? []).join("\n")}</textarea></label>
+                    <label style="margin-top:16px">Loading animation SVG<span class="hint">Paste a self-contained SVG under 64 KB. Scripts, external images and embedded HTML are blocked. Leave empty for the built-in animation.</span><textarea id="loading-svg" name="client.loadingSvg" rows="8" spellcheck="false">${s.client.loadingSvg ?? ""}</textarea></label>
+                    <div class="row" style="margin-top:16px"><button class="btn" type="button" id="loading-preview-button">Preview</button><button class="btn" type="button" id="loading-reset">Restore defaults</button></div>
+                    <div id="loading-preview" class="stack" style="margin-top:16px;padding:24px;text-align:center;align-items:center" aria-live="polite"><p class="muted">Preview your loading screen before saving.</p></div>
+                </div>
+                <div class="card">
+                    <h2 id="settings-registration">Registration</h2>
+                    <div class="stack">
+                        ${toggle("register.disabled", "Disable registration entirely", "Nobody can create an account, including with an invite.")}
+                        ${toggle("register.allowNewRegistration", "Allow new registrations", "Turn off to stop new sign-ups while keeping invite-based registration rules.")}
+                        ${toggle("register.requireInvite", "Make the instance invite-only", "New accounts need an instance invite from a member or from Instance invites. Guild invites don't count.")}
+                        ${toggle("register.guestsRequireInvite", "Require an invite for guest accounts", "Guest accounts are created without a password.")}
+                        ${toggle("register.email.required", "Require an email address", "Off lets people sign up with only a username and password.")}
+                        ${invertedToggle("defaults.user.verified", "Verify email addresses", "Sends each new account a link to confirm its address. Off marks new accounts as verified without checking. Needs email delivery.")}
+                        ${toggle("login.requireVerification", "Require a verified email", "Until an account opens its verification link it can sign in and read, but not post, join or call. The app holds it at a prompt to resend the link or change its address. Needs an email address to be required.")}
+                        ${toggle("register.allowMultipleAccounts", "Allow multiple accounts per person", "When off, sign-ups from known devices or IPs are refused.")}
+                        ${toggle("register.incrementingDiscriminators", "Give out discriminators in order", "Off picks a random free one for legacy usernames.")}
+                    </div>
+                    <label style="margin-top:16px"
+                        >Blacklisted usernames<span class="hint"
+                            >One per line, not case-sensitive. Nobody can register with these or change their username to one, and the sign-up page says so as they type.
+                            <code>*</code> matches anything, so <code>*admin*</code> blocks every name containing "admin". Accounts that already have one keep it.</span
+                        ><textarea name="register.blacklistedUsernames" data-lines rows="5" placeholder="admin&#10;moderator&#10;*official*">
+${(s.register.blacklistedUsernames ?? []).join("\n")}</textarea>
+                    </label>
+                    <label style="margin-top:16px"
+                        >Blocked identity words<span class="hint" id="identity-blocked-terms-hint"
+                            >One word per line, up to 256 words of 64 letters or numbers each. Applies to usernames, display names and guild nicknames, including bots.
+                            Matching ignores case and common obfuscations. Leave empty to clear the list. Existing names are kept.</span
+                        ><textarea name="user.identityBlockedTerms" data-lines rows="5" aria-describedby="identity-blocked-terms-hint">${(s.user?.identityBlockedTerms ?? []).join("\n")}</textarea>
+                    </label>
+                    <div class="form-grid" style="margin-top:16px">
+                        ${number("register.dateOfBirth.minimum", "Minimum age", "Years. Set to 0 to accept any date of birth.")}
+                        ${number("register.password.minLength", "Minimum password length", "", 1)} ${number("register.password.minNumbers", "Digits a password needs")}
+                        ${number("register.password.minUpperCase", "Capital letters a password needs")} ${number("register.password.minSymbols", "Symbols a password needs")}
+                    </div>
+                    <h3 style="margin-top:16px">Instance invites</h3>
+                    <p class="muted">Every member gets invites to bring people in. Each person who joins uses one. Give someone more from their page in Users & profiles.</p>
+                    <div class="form-grid">
+                        ${number("register.instanceInvites.perUser", "Invites per member", "Raising it gives every member more right away.")}
+                        ${number("register.instanceInvites.minAccountAgeDays", "Days before a new account gets invites", "0 gives them right away. Extra invites you grant work at any age.")}
+                        ${number("register.instanceInvites.maxUsesPerInvite", "People one member invite can let in", "", 1)}
+                        ${number("register.instanceInvites.maxAgeDays", "Longest a member invite can last", "Days. 0 lets member invites last until they're used.")}
+                    </div>
+                </div>
+                <div class="card" id="settings-vpn">
+                    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+                        <h2 style="margin:0">VPN & proxy blocking</h2>
+                        ${vpnState}
+                    </div>
+                    <p class="muted">
+                        Looks up each address with ipdata.co and refuses VPNs, proxies, Tor and hosting networks. Results are cached for 12 hours per address. Nothing catches every VPN:
+                        home-network VPNs get through, and some real people (for example iCloud Private Relay users) get blocked. Don't ban whole ranges like <code>174.</code> under IP
+                        bans; those belong to ordinary internet providers.
+                    </p>
+                    ${vpnWarnings.length ? html`<div class="callout" style="display:grid;gap:6px">${vpnWarnings.map((line) => html`<p style="margin:0">${raw(line)}</p>`)}</div>` : ""}
+                    <div class="stack" style="margin-top:12px">
+                        <label
+                            >ipdata.co API key<span class="hint"
+                                >${s.ipdata.key_from_file
+                                    ? "Set by the IPDATA_API_KEY_PATH secret file. Change it there."
+                                    : s.ipdata.key_set
+                                      ? "A key is saved. Leave blank to keep it."
+                                      : "Create a free key at ipdata.co, then paste it here."}</span
+                            ><input type="password" name="ipdata.apiKey" autocomplete="new-password" ${s.ipdata.key_from_file ? raw("disabled") : ""}
+                        /></label>
+                        ${toggle("register.enableIpData", "Block VPNs and proxies at sign-up", "Skipped when someone signs up with a registration token.")}
+                        ${toggle("login.blockVpn", "Block VPNs and proxies at sign-in", "Also covers passkey sign-in and password resets. People already signed in stay signed in.")}
+                        ${toggle("login.vpnStaffExempt", "Let staff sign in through a VPN", "Recommended, so a wrong result can't lock you out of the admin panel.")}
+                    </div>
+                    <div class="form-grid" style="margin-top:16px">
+                        <label
+                            >Blocked threat types<span class="hint">One per line: tor, proxy, anonymous, datacenter, icloud_relay, known_attacker, known_abuser, threat.</span
+                            ><textarea name="register.blockIpDataCoThreatTypes" data-lines rows="6">${(s.register.blockIpDataCoThreatTypes ?? []).join("\n")}</textarea></label
+                        >
+                        <label
+                            >Blocked network types<span class="hint">One per line: hosting, business, education or isp. Add hosting if VPNs still get through.</span
+                            ><textarea name="register.blockAsnTypes" data-lines rows="6">${(s.register.blockAsnTypes ?? []).join("\n")}</textarea></label
+                        >
+                        <label
+                            >Blocked networks (ASNs)<span class="hint">One per line, like AS9009. Use it for a VPN provider that keeps getting through.</span
+                            ><textarea name="register.blockAsns" data-lines rows="6" placeholder="AS9009">${(s.register.blockAsns ?? []).join("\n")}</textarea></label
+                        >
+                    </div>
+                    <h3 style="margin-top:16px">Test an address</h3>
+                    <p class="muted">Leave it empty to test the address the server sees for you. Save your settings first.</p>
+                    <div class="row">
+                        <input id="vpn-test-ip" placeholder="203.0.113.7" style="max-width:260px" aria-label="IP address to test" />
+                        <button class="btn" type="button" id="vpn-test">Check</button>
+                    </div>
+                    <div id="vpn-test-result" class="muted" style="margin-top:8px" aria-live="polite"></div>
+                </div>
+                <div class="card">
+                    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+                        <h2 style="margin:0">Captcha</h2>
+                        ${captchaState}
+                    </div>
+                    <div class="stack">
+                        <label
+                            >Cap mode<select id="captcha-provider" name="captcha.capMode">
+                                ${options(CAP_MODES, s.captcha.capMode === "standalone" ? "standalone" : "core")}
+                            </select></label
+                        >
+                        <p class="muted" data-cap-core>Cap core runs inside this instance. Signup verification needs no separate server, API key or external service.</p>
+                        <div class="form-grid">
+                            <label data-cap-standalone
+                                >Standalone server URL<span class="hint">The base URL of your Cap Standalone deployment. Browsers must be able to reach it.</span
+                                ><input type="url" name="captcha.instance" value="${s.captcha.instance ?? ""}" placeholder="https://cap.example.com"
+                            /></label>
+                            <label data-cap-standalone
+                                >Site key<span class="hint">The site key from your Cap Standalone dashboard.</span
+                                ><input name="captcha.sitekey" value="${s.captcha.sitekey ?? ""}"
+                            /></label>
+                            <label data-cap-standalone
+                                >Secret<span class="hint"
+                                    >${s.captcha.secret_set ? "A secret is configured. Leave blank to keep it." : "Enter the site's secret from Cap Standalone."}</span
+                                ><input type="password" name="captcha.secret" autocomplete="new-password"
+                            /></label>
+                        </div>
+                        ${toggle("captcha.enabled", "Enable additional sign-in and password-reset verification", "Uses the selected Cap mode for the actions enabled below. Required signup verification stays active independently.")}
+                        ${toggle("register.requireCaptcha", "Require Cap to create an account", "Always displays the selected Cap widget before an account can be created. Cap core is the default.")}
+                        ${toggle("login.requireCaptcha", "Ask for a captcha when signing in", "")}
+                        ${toggle("passwordReset.requireCaptcha", "Ask for a captcha when requesting a password reset", "")}
+                        <div data-cap-core class="stack">
+                            ${toggle("captcha.blockAutomatedBrowsers", "Refuse headless and automated browsers", "Checks signals like navigator.webdriver, HeadlessChrome and software WebGL inside the challenge. It stops cheap bots, not a determined attacker with a real browser. The dev setup turns it off so its scripts can solve Cap.")}
+                            <p class="muted">
+                                Proof-of-work cost for each place Cap is used. A browser finds one hash per proof, and every difficulty step makes each proof 16 times harder.
+                                Registration at 64 proofs and difficulty 5 took 3 to 6 seconds in desktop Brave on an Apple M3. Phones take longer.
+                            </p>
+                            <div class="form-grid">
+                                ${CAP_CONTEXTS.map(
+                                  ([key, label]) =>
+                                    html`<fieldset class="stack" style="gap:6px;border:0;padding:0;margin:0">
+                                            <legend><strong style="font-size:13px">${label}</strong></legend>
+                                            ${number(`captcha.challenges.${key}.count`, "Proofs", "", 1)} ${number(`captcha.challenges.${key}.difficulty`, "Difficulty", "1 to 8", 1)}
+                                            ${number(`captcha.challenges.${key}.size`, "Salt length", "16 to 64", 16)}
+                                        </fieldset>`,
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Rate limits</h2>
+                    <p class="muted" style="margin:0 0 14px">Requests allowed per window of seconds. Changes apply after the server restarts.</p>
+                    <div class="stack">
+                        ${toggle("rate.enabled", "Rate limit requests", "Accounts with the BYPASS_RATE_LIMITS right are never limited.")}
+                        <div class="form-grid">
+                            ${RATE_LIMITS.map(
+                              ([key, label, hint]) =>
+                                html`<div class="stack" style="gap:6px">
+                                        <strong style="font-size:13px">${label}</strong><span class="hint muted" style="font-size:12px">${hint}</span>
+                                        <div class="row" style="flex-wrap:nowrap">
+                                            <input
+                                                type="number"
+                                                data-number
+                                                name="rate.${key}.count"
+                                                min="1"
+                                                step="1"
+                                                value="${s.rate[key].count}"
+                                                aria-label="${label}: requests"
+                                                required
+                                            />
+                                            <span class="muted">per</span>
+                                            <input
+                                                type="number"
+                                                data-number
+                                                name="rate.${key}.window"
+                                                min="1"
+                                                step="1"
+                                                value="${s.rate[key].window}"
+                                                aria-label="${label}: seconds"
+                                                required
+                                            />
+                                            <span class="muted">s</span>
+                                        </div>
+                                    </div>`,
+                            )}
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Encrypted DMs</h2>
+                    <p class="muted" style="margin:0 0 14px">Limits for end-to-end encrypted conversations. They apply right away.</p>
+                    <div class="form-grid">${E2EE_LIMITS.map(([key, label, hint, min]) => number(`e2ee.${key}`, label, hint, min))}</div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" type="reset">Discard changes</button>
+                    <button class="btn primary" type="submit">Save settings</button>
+                </div>
+            </form>
+        `,
+  );
+
+  const syncCaptchaProvider = () => {
+    const standalone = $("#captcha-provider", view).value === "standalone";
+    for (const group of $$("[data-cap-standalone]", view)) {
+      group.hidden = !standalone;
+      for (const input of $$("input", group)) {
+        input.disabled = !standalone;
+        input.required = standalone && (input.name !== "captcha.secret" || !s.captcha.secret_set);
+      }
+    }
+    for (const core of $$("[data-cap-core]", view)) core.hidden = standalone;
+  };
+  $("#captcha-provider", view).addEventListener("change", syncCaptchaProvider);
+  syncCaptchaProvider();
+  $("#gif-save", view).addEventListener("click", async () => {
+    const body = {
+      enabled: $("#gif-enabled", view).checked,
+      defaultProvider: $("#gif-default", view).value,
+    };
+    for (const provider of ["klipy", "tenor"]) {
+      const apiKey = $(`#gif-${provider}-key`, view).value.trim();
+      body[provider] = {
+        enabled: $(`#gif-${provider}-enabled`, view).checked,
+        clearKey: $(`#gif-${provider}-clear`, view).checked,
+        ...(apiKey ? { apiKey } : {}),
+      };
+    }
+    const saved = await act(
+      $("#gif-save", view),
+      () => api("/admin/gifs", { method: "PATCH", body }),
+      "GIF settings saved",
+    );
+    if (saved) renderSettings(view);
+  });
+  $("#connections-general-save", view).addEventListener("click", async (event) => {
+    const saved = await act(
+      event.currentTarget,
+      () =>
+        api("/admin/connections", {
+          method: "PATCH",
+          body: { third_party: $("#connections-third-party", view).checked, connections_origin: $("#connections-origin", view).value.trim() || null },
+        }),
+      "Connection settings saved",
+    );
+    if (saved) renderSettings(view);
+  });
+  for (const button of $$("[data-copy-connection-url]", view))
+    button.addEventListener("click", async () => {
+      const input = button.previousElementSibling;
+      try {
+        await navigator.clipboard.writeText(input.value);
+      } catch {
+        input.select();
+        document.execCommand("copy");
+      }
+      button.textContent = "Copied";
+      setTimeout(() => {
+        button.textContent = "Copy";
+      }, 1500);
+    });
+  for (const section of $$("[data-connection]", view))
+    $("[data-connection-save]", section).addEventListener("click", async (event) => {
+      const values = {};
+      const clear = $$("[data-connection-clear]", section)
+        .filter((input) => input.checked)
+        .map((input) => input.dataset.connectionClear);
+      for (const input of $$("[data-connection-field]", section)) {
+        const value = input.value.trim();
+        if (value) values[input.dataset.connectionField] = value;
+        else if (input.type !== "password") clear.push(input.dataset.connectionField);
+      }
+      const saved = await act(
+        event.currentTarget,
+        () => api(`/admin/connections/${section.dataset.connection}`, { method: "PATCH", body: { enabled: $("[data-connection-enabled]", section).checked, values, clear } }),
+        "Connection settings saved",
+      );
+      if (saved) renderSettings(view);
+    });
+  for (const link of $$("[data-settings-target]", view))
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      document.getElementById(link.dataset.settingsTarget)?.scrollIntoView({ block: "start" });
+    });
+  $("#loading-preview-button", view).addEventListener("click", () => {
+    const preview = $("#loading-preview", view);
+    preview.replaceChildren();
+    const svg = $("#loading-svg", view).value.trim();
+    if (svg) {
+      const image = document.createElement("img");
+      image.alt = "Loading animation preview";
+      image.style.cssText = "width:144px;height:144px;object-fit:contain";
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      preview.append(image);
+    }
+    const heading = document.createElement("strong");
+    heading.textContent = "Did you know?";
+    const tip = document.createElement("p");
+    tip.textContent =
+      $("#loading-tips", view)
+        .value.split("\n")
+        .map((line) => line.trim())
+        .find(Boolean) || "Built-in loading tips will be used.";
+    preview.append(heading, tip);
+  });
+  $("#loading-reset", view).addEventListener("click", () => {
+    $("#loading-tips", view).value = "";
+    $("#loading-svg", view).value = "";
+    $("#loading-preview", view).textContent =
+      "Built-in tips and animation will be restored when you save settings.";
+  });
+  $("#vpn-test").addEventListener("click", async () => {
+    const out = $("#vpn-test-result");
+    const ip = $("#vpn-test-ip").value.trim();
+    out.textContent = "Checking…";
+    try {
+      const r = await api(`/admin/ip-reputation${ip ? `?ip=${encodeURIComponent(ip)}` : ""}`);
+      const network = r.asn ? `${r.asn.asn ?? "?"} ${r.asn.name ?? ""} (${r.asn.type ?? "unknown type"})` : "unknown network";
+      if (r.missing.length) out.textContent = `Not checked: ${r.missing.map((m) => (m === "no_api_key" ? "no ipdata.co key" : "third-party integrations are off")).join(", ")}.`;
+      else if (!r.checked) out.textContent = `ipdata.co didn't answer for ${r.ip}. Check the key and the daily quota.`;
+      else
+        out.textContent = `${r.ip}${r.yours ? " (you)" : ""}: ${r.blocked ? `would be blocked (${r.reason})` : "allowed"}. Flags: ${r.threats.length ? r.threats.join(", ") : "none"}. Network: ${network}.${
+          r.yours && r.asn?.asn === "AS13335" ? " This is a Cloudflare address, so the server isn't getting your real address. Update the Caddyfile and restart Caddy." : ""
+        }`;
+    } catch (error) {
+      out.textContent = error.message || "The check failed.";
+    }
+  });
+  $("#settings-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const body = {};
+    for (const el of $$("input, textarea, select", form)) {
+      if (!el.name || el.disabled) continue;
+      if ((el.name === "captcha.secret" || el.name === "ipdata.apiKey") && !el.value) continue;
+      const value =
+        el.type === "checkbox"
+          ? "inverted" in el.dataset
+            ? !el.checked
+            : el.checked
+          : "number" in el.dataset
+            ? Number(el.value)
+            : "lines" in el.dataset
+              ? el.value
+                  .split("\n")
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+              : el.value;
+      setPath(body, el.name, value);
+    }
+    const saved = await act(
+      $("button[type=submit]", form),
+      () => api("/admin/settings", { method: "PATCH", body }),
+      "Settings saved",
+    );
+    if (saved) {
+      state.overview = await api("/admin");
+      $("#brand-name").textContent = state.overview.instance.name;
+      syncBrandIcon();
+      renderSettings(view);
+    }
+  });
+}
+
+function latestList(view, results, status) {
+  let pending;
+  let generation = 0;
+  const cancel = () => {
+    generation++;
+    pending?.abort();
+    results.setAttribute("aria-busy", "false");
+    status.hidden = true;
+  };
+  return {
+    cancel,
+    async load(path, render, retry) {
+      if (!view.isConnected) return;
+      cancel();
+      const current = generation;
+      pending = new AbortController();
+      results.setAttribute("aria-busy", "true");
+      status.hidden = false;
+      status.textContent = "Loading results…";
+      try {
+        const data = await api(path, { signal: pending.signal });
+        if (current !== generation || !view.isConnected) return;
+        render(data);
+        status.textContent = `${fmtNumber(data.total)} ${data.total === 1 ? "result" : "results"}`;
+      } catch (error) {
+        if (
+          current !== generation ||
+          !view.isConnected ||
+          error.status === 499 ||
+          error.status === 401
+        )
+          return;
+        mount(
+          status,
+          html`<span>${error.message}</span><button class="btn small" type="button">Retry search</button>`,
+        );
+        $("button", status).addEventListener("click", retry);
+        if (!$("table, .empty", results))
+          mount(
+            results,
+            html`
+              <div class="card empty">Results couldn't load. Retry your search.</div>
+            `,
+          );
+      } finally {
+        if (current === generation && view.isConnected) results.setAttribute("aria-busy", "false");
+      }
+    },
+  };
+}
+
+/* ---------- users ---------- */
+
+const usersState = { q: "", filter: "all", offset: 0, limit: 50, selected: new Set() };
+const ipsState = { q: "", offset: 0, limit: 50 };
+const BULK_CHUNK = 100;
+
+const plural = (count, one, many = `${one}s`) => `${fmtNumber(count)} ${count === 1 ? one : many}`;
+
+async function runBulkRemoval(ids, { action, deleteMessages, ban, reason }, progress) {
+  const totals = { processed: 0, skipped: 0, messages: 0 };
+  for (let start = 0; start < ids.length; start += BULK_CHUNK) {
+    progress?.(start, ids.length);
+    const result = await api("/admin/users/bulk", {
+      method: "POST",
+      body: {
+        user_ids: ids.slice(start, start + BULK_CHUNK),
+        action,
+        delete_messages: deleteMessages,
+        ban,
+        ...(reason ? { reason } : {}),
+      },
+    });
+    totals.processed += result.processed.length;
+    totals.skipped += result.skipped.length;
+    totals.messages += result.messages_deleted;
+  }
+  progress?.(ids.length, ids.length);
+  return totals;
+}
+
+const describeRemoval = ({ action, deleteMessages }, count) =>
+  action === "delete"
+    ? `Permanently delete ${plural(count, "account")} and every message they sent? This can't be undone.`
+    : `Disable ${plural(count, "account")}${deleteMessages ? " and delete every message they sent" : ""}? They're signed out everywhere.${deleteMessages ? " Deleted messages can't be restored." : ""}`;
+
+const removalSummary = (action, totals) =>
+  [
+    `${plural(totals.processed, "account")} ${action === "delete" ? "deleted" : "disabled"}`,
+    totals.messages ? `${plural(totals.messages, "message")} deleted` : "",
+    totals.skipped ? `${fmtNumber(totals.skipped)} skipped` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+const removalActions = () =>
+  [
+    state.overview.access.moderate ? ["disable", "Disable accounts"] : null,
+    state.overview.access.manage_users ? ["delete", "Delete accounts"] : null,
+  ].filter(Boolean);
+
+const removalOptions = (prefix) => html`
+  <label
+    >Action<select name="action" id="${prefix}-action">
+      ${options(removalActions(), removalActions()[0]?.[0])}
+    </select></label
+  >
+  ${
+    state.overview.access.messages
+      ? html`<label class="toggle"
+          ><input type="checkbox" name="delete_messages" id="${prefix}-messages" /><span
+            >Delete every message they sent<span class="hint">Deleting an account always removes its messages.</span></span
+          ></label
+        >`
+      : ""
+  }
+`;
+
+const readRemovalOptions = (root) => {
+  const action = $("[name=action]", root).value;
+  return {
+    action,
+    deleteMessages: action === "delete" || !!$("[name=delete_messages]", root)?.checked,
+    ban: false,
+  };
+};
+
+async function renderUsers(view) {
+  const [, , sub] = location.hash.split("/");
+  const tabs = html`<div class="row view-switch" role="navigation" aria-label="Users views">
+    <a class="btn small ${sub === "ips" ? "" : "primary"}" href="#/users" ${sub === "ips" ? "" : raw('aria-current="page"')}>Accounts</a>
+    <a class="btn small ${sub === "ips" ? "primary" : ""}" href="#/users/ips" ${sub === "ips" ? raw('aria-current="page"') : ""}>IP addresses</a>
+  </div>`;
+  if (sub === "ips") return renderIps(view, tabs);
+  const focusUser = /^\d{5,20}$/.test(sub ?? "") ? sub : null;
+  if (focusUser) {
+    usersState.q = focusUser;
+    usersState.offset = 0;
+  }
+
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Users</h1>
+                    <p class="muted">Search by name, email, ID or IP address. Click a user to edit or ban them.</p>
+                </div>
+            </div>
+            ${tabs}
+            <div class="row" style="margin-bottom:12px">
+                <label class="grow list-search"
+                    >Find users<input id="user-search" type="search" placeholder="Search names, emails, IDs or IPs" value="${usersState.q}" aria-controls="user-results"
+                /></label>
+                <label class="list-filter"
+                    ><span id="user-filter-label">Filter users</span
+                    ><select id="user-filter" aria-labelledby="user-filter-label">
+                        ${options(
+                          [
+                            ["all", "All users"],
+                            ["disabled", "Disabled"],
+                            ["verified", "Verified email"],
+                            ["unverified", "Unverified email"],
+                            ["bots", "Bots"],
+                          ],
+                          usersState.filter,
+                        )}
+                    </select></label
+                >
+            </div>
+            <form class="card bulk-bar" id="user-bulk" data-action-form hidden>
+                <div class="row bulk-summary">
+                    <strong id="user-bulk-count" role="status" aria-live="polite"></strong>
+                    <button class="btn small" type="button" id="user-bulk-matching" hidden></button>
+                    <button class="btn small ghost" type="button" id="user-bulk-clear">Clear selection</button>
+                </div>
+                <div class="row bulk-controls">
+                    ${removalOptions("user-bulk")}
+                    <button class="btn danger" type="submit" id="user-bulk-run">Apply to selected</button>
+                </div>
+            </form>
+            <div class="list-status muted" id="user-status" role="status" aria-live="polite" hidden></div>
+            <div id="user-results"><div class="spinner">Loading…</div></div>
+        `,
+  );
+
+  const results = $("#user-results", view);
+  const bulk = $("#user-bulk", view);
+  const canBulk = removalActions().length > 0;
+  const requests = latestList(view, results, $("#user-status", view));
+  let lastTotal = 0;
+  const query = () => ({ q: usersState.q, filter: usersState.filter });
+  const syncBulk = () => {
+    const count = usersState.selected.size;
+    bulk.hidden = !count;
+    $("#user-bulk-count", view).textContent = `${plural(count, "account")} selected`;
+    const boxes = $$("[data-select-user]", results);
+    const checked = boxes.filter((box) => usersState.selected.has(box.dataset.selectUser)).length;
+    for (const box of boxes) box.checked = usersState.selected.has(box.dataset.selectUser);
+    const all = $("#user-select-page", results);
+    if (all) {
+      all.checked = boxes.length > 0 && checked === boxes.length;
+      all.indeterminate = checked > 0 && checked < boxes.length;
+    }
+    const matching = $("#user-bulk-matching", view);
+    matching.hidden = !(lastTotal > count && boxes.length && checked === boxes.length);
+    matching.textContent = `Select all ${plural(lastTotal, "matching account")}`;
+  };
+  const clearSelection = () => {
+    usersState.selected.clear();
+    syncBulk();
+  };
+
+  const load = async () => {
+    const params = new URLSearchParams({
+      ...query(),
+      limit: usersState.limit,
+      offset: usersState.offset,
+    });
+    await requests.load(
+      `/admin/users?${params}`,
+      ({ users, total }) => {
+        lastTotal = total;
+        mount(
+          results,
+          users.length
+            ? html`
+                              <div class="table-wrap">
+                                  <table>
+                                      <thead>
+                                          <tr>
+                                              ${canBulk ? html`<th style="width:1%"><input type="checkbox" id="user-select-page" aria-label="Select every user on this page" /></th>` : ""}
+                                              <th>User</th>
+                                              <th class="hide-sm">Email</th>
+                                              <th class="hide-sm">Joined</th>
+                                              <th>Flags</th>
+                                          </tr>
+                                      </thead>
+                                      <tbody>
+                                          ${users.map(
+                                            (u) => html`
+                                                  <tr data-id="${u.id}">
+                                                      ${canBulk ? html`<td data-select><input type="checkbox" data-select-user="${u.id}" aria-label="Select ${userName(u)}" /></td>` : ""}
+                                                      <td>
+                                                          <div class="ident">
+                                                              ${avatar(u)}
+                                                              <div><strong>${userName(u)}</strong><span class="muted">${userTag(u)}</span></div>
+                                                          </div>
+                                                      </td>
+                                                      <td class="hide-sm">${
+                                                        u.email ||
+                                                        html`
+                                                          <span class="muted">—</span>
+                                                        `
+                                                      }</td>
+                                                      <td class="hide-sm">${fmtDay(u.created_at)}</td>
+                                                      <td>${userBadges(u)}</td>
+                                                  </tr>
+                                              `,
+                                          )}
+                                      </tbody>
+                                  </table>
+                              </div>
+                              ${pager(total, usersState)}
+                          `
+            : html`
+                <div class="card empty">No users match.</div>
+              `,
+        );
+        for (const row of $$("tbody tr", results))
+          row.addEventListener("click", (event) => {
+            if (!event.target.closest("[data-select]")) openUser(row.dataset.id, load);
+          });
+        for (const box of $$("[data-select-user]", results))
+          box.addEventListener("change", () => {
+            if (box.checked) usersState.selected.add(box.dataset.selectUser);
+            else usersState.selected.delete(box.dataset.selectUser);
+            syncBulk();
+          });
+        $("#user-select-page", results)?.addEventListener("change", (event) => {
+          for (const box of $$("[data-select-user]", results)) {
+            if (event.target.checked) usersState.selected.add(box.dataset.selectUser);
+            else usersState.selected.delete(box.dataset.selectUser);
+          }
+          syncBulk();
+        });
+        bindPager(results, total, usersState, load);
+        syncBulk();
+      },
+      load,
+    );
+  };
+
+  $("#user-bulk-clear", view).addEventListener("click", clearSelection);
+  $("#user-bulk-matching", view).addEventListener("click", async (event) => {
+    const selection = await act(event.currentTarget, () =>
+      api(`/admin/users/bulk?${new URLSearchParams(query())}`),
+    );
+    if (!selection) return;
+    for (const id of selection.ids) usersState.selected.add(id);
+    syncBulk();
+    if (selection.truncated)
+      toast(`Selected the newest ${plural(selection.ids.length, "account")} of ${fmtNumber(selection.total)}. Run the action again for the rest.`);
+  });
+  const actionSelect = $("[name=action]", bulk);
+  const syncAction = () => {
+    const box = $("[name=delete_messages]", bulk);
+    if (!box) return;
+    box.disabled = actionSelect.value === "delete";
+    if (box.disabled) box.checked = true;
+  };
+  actionSelect.addEventListener("change", syncAction);
+  bulk.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const ids = [...usersState.selected];
+    const choice = readRemovalOptions(bulk);
+    const self = ids.includes(state.me.id) ? " Your own account is skipped." : "";
+    if (!ids.length || !(await confirmAction(`${describeRemoval(choice, ids.length)}${self}`))) return;
+    const button = $("#user-bulk-run", bulk);
+    const label = button.textContent;
+    const totals = await act(button, () =>
+      runBulkRemoval(ids, choice, (done, total) => {
+        button.textContent = `Working… ${fmtNumber(done)} of ${fmtNumber(total)}`;
+      }),
+    );
+    button.textContent = label;
+    if (!totals) return;
+    toast(removalSummary(choice.action, totals));
+    clearSelection();
+    load();
+  });
+
+  const search = debounce(load);
+  $("#user-search", view).addEventListener("input", (e) => {
+    requests.cancel();
+    usersState.q = e.target.value.trim();
+    usersState.offset = 0;
+    usersState.selected.clear();
+    search();
+  });
+  $("#user-filter").addEventListener("change", (e) => {
+    usersState.filter = e.target.value;
+    usersState.offset = 0;
+    usersState.selected.clear();
+    load();
+  });
+  syncAction();
+  await load();
+  if (focusUser) openUser(focusUser, load);
+}
+
+async function renderIps(view, tabs) {
+  mount(
+    view,
+    html`
+      <div class="page-head">
+        <div>
+          <h1>Users</h1>
+          <p class="muted">
+            Addresses accounts registered on or signed in from, with the most accounts first. Session addresses go away when a session ends, registration addresses stay.
+          </p>
+        </div>
+      </div>
+      ${tabs}
+      <div class="row" style="margin-bottom:12px">
+        <label class="grow list-search"
+          >Find addresses<input id="ip-search" type="search" inputmode="text" placeholder="Start of an address, like 203.0.113." value="${ipsState.q}" aria-controls="ip-results"
+        /></label>
+      </div>
+      <div class="list-status muted" id="ip-status" role="status" aria-live="polite" hidden></div>
+      <div id="ip-results"><div class="spinner">Loading…</div></div>
+      ${state.overview.access.reports ? html`<section class="card stack" id="ip-bans" style="margin-top:24px"></section>` : ""}
+    `,
+  );
+  const results = $("#ip-results", view);
+  const requests = latestList(view, results, $("#ip-status", view));
+  const reload = () => {
+    load();
+    renderIpBans($("#ip-bans", view), reload);
+  };
+  const load = async () => {
+    const params = new URLSearchParams({ q: ipsState.q, limit: ipsState.limit, offset: ipsState.offset });
+    await requests.load(
+      `/admin/ips?${params}`,
+      ({ ips, total }) => {
+        mount(
+          results,
+          ips.length
+            ? html`<div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Address</th>
+                        <th>Accounts</th>
+                        <th class="hide-sm">Registered here</th>
+                        <th class="hide-sm">Last seen</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${ips.map(
+                        (row) => html`<tr data-ip="${row.ip}">
+                          <td><code>${row.ip}</code></td>
+                          <td class="num">${fmtNumber(row.accounts)}</td>
+                          <td class="hide-sm num">${fmtNumber(row.registrations)}</td>
+                          <td class="hide-sm">${fmtDate(row.last_seen)}</td>
+                          <td>${row.ban_id ? html`<span class="badge danger">Banned</span>` : html`<span class="muted">Allowed</span>`}</td>
+                        </tr>`,
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                ${pager(total, ipsState)}`
+            : html`<div class="card empty">${ipsState.q ? "No addresses match." : "No addresses recorded yet. They appear when people register or sign in."}</div>`,
+        );
+        for (const row of $$("tr[data-ip]", results)) row.addEventListener("click", () => openIp(row.dataset.ip, reload));
+        bindPager(results, total, ipsState, load);
+      },
+      load,
+    );
+  };
+  const search = debounce(load);
+  $("#ip-search", view).addEventListener("input", (e) => {
+    requests.cancel();
+    ipsState.q = e.target.value.trim();
+    ipsState.offset = 0;
+    search();
+  });
+  renderIpBans($("#ip-bans", view), reload);
+  await load();
+}
+
+async function renderIpBans(card, reload) {
+  if (!card?.isConnected) return;
+  let data;
+  try {
+    data = await api("/admin/ips/bans?limit=100");
+  } catch (e) {
+    if (e.status === 401 || e.status === 499) return;
+    return mount(card, html`<h2>Banned addresses</h2><p class="form-error">${e.message}</p>`);
+  }
+  if (!card.isConnected) return;
+  mount(
+    card,
+    html`
+      <h2>Banned addresses</h2>
+      <p class="muted" style="margin:0">
+        Registration and sign-in from a banned address are refused, and tokens used from it stop working. An account that uses a token from a banned address gets banned too, and lifting the address ban lifts those bans as well.
+      </p>
+      ${
+        state.overview.access.moderate
+          ? html`<form class="row" id="ip-ban-form" style="align-items:flex-end">
+              <label class="grow">Address<input name="ip" required maxlength="64" inputmode="text" autocomplete="off" placeholder="203.0.113.7" /></label>
+              <label class="grow">Reason<input name="reason" maxlength="512" placeholder="Optional" /></label>
+              <button class="btn danger" type="submit">Ban address</button>
+            </form>`
+          : ""
+      }
+      ${
+        data.bans.length
+          ? html`<div class="list">
+              ${data.bans.map(
+                (ban) => html`<div class="list-item">
+                  <div class="grow">
+                    <code>${ban.ip}</code>
+                    <div class="muted">${ban.reason} · ${fmtDate(ban.created_at)}</div>
+                  </div>
+                  ${state.overview.access.moderate ? html`<button class="btn small" type="button" data-lift="${ban.id}" data-ip="${ban.ip}">Lift ban</button>` : ""}
+                </div>`,
+              )}
+            </div>
+            ${data.total > data.bans.length ? html`<p class="muted">Showing the newest ${fmtNumber(data.bans.length)} of ${fmtNumber(data.total)}.</p>` : ""}`
+          : html`<p class="muted" style="margin:0">No addresses are banned.</p>`
+      }
+    `,
+  );
+  $("#ip-ban-form", card)?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const ip = form.ip.value.trim();
+    if (!(await confirmAction(`Ban ${ip}? Nobody can register or sign in from it.`))) return;
+    const done = await act($("button[type=submit]", form), () =>
+      api("/admin/ips/bans", { method: "POST", body: { ip, ...(form.reason.value.trim() ? { reason: form.reason.value.trim() } : {}) } }),
+      `${ip} is banned`,
+    );
+    if (done) reload();
+  });
+  for (const button of $$("[data-lift]", card))
+    button.addEventListener("click", async () => {
+      if (!(await confirmAction(`Lift the ban on ${button.dataset.ip}?`))) return;
+      const done = await act(button, () => api(`/admin/ips/bans/${button.dataset.lift}`, { method: "DELETE" }), `The ban on ${button.dataset.ip} is lifted`);
+      if (done !== undefined) reload();
+    });
+}
+
+async function openIp(ip, reload) {
+  const body = openDrawer(
+    ip,
+    html`
+      <div class="spinner">Loading…</div>
+    `,
+  );
+  if (!body) return;
+  let accounts, info;
+  const refresh = async () => {
+    [accounts, info] = await Promise.all([
+      api(`/admin/users?${new URLSearchParams({ ip, limit: 100 })}`),
+      api(`/admin/ips?${new URLSearchParams({ q: ip, limit: 100 })}`),
+    ]);
+  };
+  try {
+    await refresh();
+  } catch (e) {
+    if (!body.isConnected || $("#drawer").hidden || e.status === 401 || e.status === 499) return;
+    return mount(body, html`<p class="form-error">${e.message}</p>`);
+  }
+  if (!body.isConnected || $("#drawer").hidden) return;
+  const row = info.ips.find((entry) => entry.ip === ip);
+  const total = accounts.total;
+  mount(
+    body,
+    html`
+      <div class="card">
+        <div class="list">
+          <div class="list-item"><span class="grow muted">Address</span><code>${ip}</code></div>
+          <div class="list-item"><span class="grow muted">Accounts seen here</span><span class="num">${fmtNumber(total)}</span></div>
+          <div class="list-item"><span class="grow muted">Registered here</span><span class="num">${fmtNumber(row?.registrations ?? 0)}</span></div>
+          <div class="list-item"><span class="grow muted">Last seen</span><span>${fmtDate(row?.last_seen)}</span></div>
+          <div class="list-item"><span class="grow muted">Status</span>${row?.ban_id ? html`<span class="badge danger">Banned</span>` : html`<span>Allowed</span>`}</div>
+        </div>
+      </div>
+      ${
+        total && removalActions().length
+          ? html`<form class="card stack" id="ip-remove" data-action-form>
+              <h3>Remove every account on this address</h3>
+              ${removalOptions("ip-remove")}
+              ${row?.ban_id || !state.overview.access.moderate ? "" : html`<label class="toggle"><input type="checkbox" name="ban_ip" checked /><span>Ban this address<span class="hint">Nobody can register or sign in from it afterwards.</span></span></label>`}
+              <div class="form-actions"><button class="btn danger" type="submit">Remove ${plural(total, "account")}</button></div>
+            </form>`
+          : ""
+      }
+      <div class="row">
+        ${
+          !state.overview.access.moderate
+            ? ""
+            : row?.ban_id
+              ? html`<button class="btn" type="button" id="ip-lift">Lift the ban on this address</button>`
+              : html`<button class="btn danger" type="button" id="ip-ban">Ban this address</button>`
+        }
+        <a class="btn ghost" href="#/users" id="ip-accounts">Show these accounts in Users</a>
+      </div>
+      <section class="card stack">
+        <h3>Accounts (${fmtNumber(total)})</h3>
+        ${
+          accounts.users.length
+            ? html`<div class="list">
+                ${accounts.users.map(
+                  (u) => html`<div class="list-item">
+                    ${avatar(u)}
+                    <div class="grow"><strong>${userName(u)}</strong> <span class="muted">${userTag(u)} · joined ${fmtDay(u.created_at)}</span></div>
+                    ${userBadges(u)}
+                  </div>`,
+                )}
+              </div>
+              ${total > accounts.users.length ? html`<p class="muted">Showing the newest ${fmtNumber(accounts.users.length)} of ${fmtNumber(total)}.</p>` : ""}`
+            : html`<p class="muted" style="margin:0">No accounts use this address anymore.</p>`
+        }
+      </section>
+    `,
+  );
+  const reopen = () => {
+    reload?.();
+    closeDrawer({ discard: true });
+    openIp(ip, reload);
+  };
+  $("#ip-accounts", body).addEventListener("click", (event) => {
+    event.preventDefault();
+    usersState.q = ip;
+    usersState.offset = 0;
+    usersState.selected.clear();
+    closeDrawer({ discard: true });
+    if (location.hash === "#/users") route();
+    else location.hash = "#/users";
+  });
+  const removeForm = $("#ip-remove", body);
+  if (removeForm) {
+    const actionSelect = $("[name=action]", removeForm);
+    const syncAction = () => {
+      const box = $("[name=delete_messages]", removeForm);
+      if (!box) return;
+      box.disabled = actionSelect.value === "delete";
+      if (box.disabled) box.checked = true;
+    };
+    actionSelect.addEventListener("change", syncAction);
+    syncAction();
+    removeForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = $("button[type=submit]", removeForm);
+      const banIp = !!removeForm.ban_ip?.checked;
+      const choice = readRemovalOptions(removeForm);
+      const selection = await act(button, () => api(`/admin/users/bulk?${new URLSearchParams({ ip })}`));
+      if (!selection) return;
+      const ids = selection.ids.filter((id) => id !== state.me.id);
+      const skippedSelf = ids.length < selection.ids.length ? " Your own account is on this address and is skipped." : "";
+      if (!ids.length && !banIp) return toast("Only your own account is on this address.", "error");
+      if (!(await confirmAction(`${describeRemoval(choice, ids.length)}${banIp ? ` ${ip} is banned too.` : ""}${skippedSelf}`))) return;
+      const label = button.textContent;
+      const totals = await act(button, async () => {
+        if (banIp) await api("/admin/ips/bans", { method: "POST", body: { ip } });
+        return ids.length
+          ? await runBulkRemoval(ids, choice, (done, all) => {
+              button.textContent = `Working… ${fmtNumber(done)} of ${fmtNumber(all)}`;
+            })
+          : { processed: 0, skipped: 0, messages: 0 };
+      });
+      button.textContent = label;
+      if (!totals) return;
+      toast(`${removalSummary(choice.action, totals)}${banIp ? `, ${ip} banned` : ""}`);
+      reopen();
+    });
+  }
+  $("#ip-ban", body)?.addEventListener("click", async (event) => { const confirmTarget = event.currentTarget; const confirmSubmitter = event.submitter;
+    if (!(await confirmAction(`Ban ${ip}? Nobody can register or sign in from it.`))) return;
+    const done = await act(confirmTarget, () => api("/admin/ips/bans", { method: "POST", body: { ip } }), `${ip} is banned`);
+    if (done) reopen();
+  });
+  $("#ip-lift", body)?.addEventListener("click", async (event) => { const confirmTarget = event.currentTarget; const confirmSubmitter = event.submitter;
+    if (!(await confirmAction(`Lift the ban on ${ip}?`))) return;
+    const done = await act(confirmTarget, () => api(`/admin/ips/bans/${row.ban_id}`, { method: "DELETE" }), `The ban on ${ip} is lifted`);
+    if (done !== undefined) reopen();
+  });
+}
+
+function userBadges(u) {
+  const badges = [];
+  if (hasRight(u.rights, 0))
+    badges.push(
+      html`
+        <span class="badge accent">Operator</span>
+      `,
+    );
+  else if ([2, 7, 51, 52, 53, 54, 55, 56].some((bit) => hasRight(u.rights, bit)))
+    badges.push(
+      html`
+        <span class="badge accent">Staff</span>
+      `,
+    );
+  if (u.disabled)
+    badges.push(
+      html`
+        <span class="badge danger">Disabled</span>
+      `,
+    );
+  if (u.deleted)
+    badges.push(
+      html`
+        <span class="badge danger">Deleted</span>
+      `,
+    );
+  if (u.bot)
+    badges.push(
+      html`
+        <span class="badge info">Bot</span>
+      `,
+    );
+  if (u.tag && u.tag !== "none") badges.push(nameTag(u.tag, u.bot));
+  if (!u.verified && !u.bot)
+    badges.push(
+      html`
+        <span class="badge warn">Unverified</span>
+      `,
+    );
+  return html`<div class="badges">${badges}</div>`;
+}
+
+function pager(total, st) {
+  if (total <= st.limit)
+    return html`<div class="pager"><span class="muted">${fmtNumber(total)} total</span></div>`;
+  const from = st.offset + 1;
+  const to = Math.min(st.offset + st.limit, total);
+  return html`<div class="pager">
+        <span class="muted">${fmtNumber(from)}–${fmtNumber(to)} of ${fmtNumber(total)}</span>
+        <div class="row">
+            <button class="btn small" data-page="prev" ${st.offset === 0 ? raw("disabled") : ""}>Previous</button>
+            <button class="btn small" data-page="next" ${to >= total ? raw("disabled") : ""}>Next</button>
+        </div>
+    </div>`;
+}
+
+function bindPager(root, total, st, load) {
+  $(`[data-page="prev"]`, root)?.addEventListener("click", () => {
+    st.offset = Math.max(0, st.offset - st.limit);
+    load();
+  });
+  $(`[data-page="next"]`, root)?.addEventListener("click", () => {
+    if (st.offset + st.limit < total) st.offset += st.limit;
+    load();
+  });
+}
+
+const imageField = (field, label, current) =>
+  html`<label>${label}<input type="file" name="${field}_file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+        ${current ? html`<label class="toggle"><input type="checkbox" name="${field}_remove" /><span>Remove ${label.toLowerCase()}</span></label>` : ""}`;
+const imagePatch = async (form, fields, patch) => {
+  for (const field of fields) {
+    const file = form.elements[`${field}_file`]?.files[0];
+    if (file) {
+      if (file.size > 7 * 1024 * 1024) throw new Error("Choose an image smaller than 7 MB.");
+      patch[field] = await readAsDataUrl(file);
+    } else if (form.elements[`${field}_remove`]?.checked) patch[field] = null;
+  }
+  if (JSON.stringify(patch).length > 9 * 1024 * 1024)
+    throw new Error("These images exceed the upload limit. Save one image at a time.");
+};
+const hexColor = (value) =>
+  `#${Number(value ?? 0x5865f2)
+    .toString(16)
+    .padStart(6, "0")}`;
+
+let profileCatalog;
+const getProfileCatalog = async () => {
+  if (!profileCatalog || Date.now() >= profileCatalog.expires) {
+    const entry = { expires: Date.now() + 30000, promise: api("/admin/store/catalog") };
+    profileCatalog = entry;
+    entry.promise.catch(() => {
+      if (profileCatalog === entry) profileCatalog = null;
+    });
+  }
+  return profileCatalog.promise;
+};
+
+async function openUser(id, reload) {
+  const body = openDrawer(
+    "User",
+    html`
+      <div class="spinner">Loading…</div>
+    `,
+  );
+  if (!body) return;
+  let u, badges, standing, catalog;
+  try {
+    [u, badges, standing, catalog] = await Promise.all([
+      api(`/admin/users/${id}`),
+      api("/admin/badges"),
+      state.overview.access.reports ? api(`/admin/users/${id}/violations`) : null,
+      getProfileCatalog(),
+    ]);
+  } catch (e) {
+    if (!body.isConnected || $("#drawer").hidden || e.status === 401 || e.status === 499) return;
+    return mount(body, html`<p class="form-error">${e.message}</p>`);
+  }
+  if (!body.isConnected || $("#drawer").hidden) return;
+  const cosmeticOf = (type) =>
+    u.profile_collectibles?.find((item) => item.type === type)?.sku_id ?? "";
+  const choicesFor = (type, selected, query = "") => {
+    const matching = catalog.items
+      .filter(
+        (item) =>
+          item.type === type &&
+          `${item.pack} ${item.name}`.toLowerCase().includes(query.toLowerCase()),
+      )
+      .slice(0, 100);
+    const current = catalog.items.find((item) => item.sku_id === selected);
+    if (selected && !matching.some((item) => item.sku_id === selected))
+      matching.unshift(current ?? { sku_id: selected, name: "Current item", pack: "Profile" });
+    return [["", "None"], ...matching.map((item) => [item.sku_id, `${item.pack} · ${item.name}`])];
+  };
+  const cosmeticField = (type, field, label, selected) =>
+    html`<div class="stack" style="gap:6px">
+            <label>Find ${label.toLowerCase()}<input type="search" data-cosmetic-search="${field}" data-cosmetic-type="${type}" placeholder="Search names and packs" /></label
+            ><label
+                >${label}<select name="${field}">
+                    ${options(choicesFor(type, selected), selected ?? "")}
+                </select></label
+            ><span class="hint">Showing up to 100 matching items.</span>
+        </div>`;
+  const access = state.overview.access;
+  const isOperator = access.operator;
+  const isSelf = u.id === state.me.id;
+  const editsAccount = access.manage_users || access.support || (access.moderate && !isSelf) || isOperator;
+
+  mount(
+    body,
+    html`
+            <div class="ident">
+                ${avatar(u, "large")}
+                <div>
+                    <h2>${userName(u)}</h2>
+                    <span class="muted">${userTag(u)}</span>
+                    <code class="muted">${u.id}</code>
+                </div>
+            </div>
+            ${userBadges(u)}
+            ${isOperator && !u.bot && !u.system ? html`<a class="btn" href="#/official/${u.id}">Message as Official</a>` : ""}
+            <div class="card">
+                <div class="list">
+                    <div class="list-item"><span class="grow muted">Email</span><span>${u.email || "—"}</span></div>
+                    <div class="list-item"><span class="grow muted">Registered</span><span>${fmtDate(u.created_at)}</span></div>
+                    <div class="list-item"><span class="grow muted">Active sessions</span><span>${fmtNumber(u.session_count)}</span></div>
+                    <div class="list-item"><span class="grow muted">Registration IP</span>${u.registration_ip ? html`<code>${u.registration_ip}</code>` : html`<span class="muted">Not recorded</span>`}</div>
+                </div>
+            </div>
+            <section class="card stack" id="ips-card">
+                <h3>IP addresses (${fmtNumber(u.ips?.length ?? 0)})</h3>
+                ${
+                  u.ips?.length
+                    ? html`<div class="list">
+                          ${u.ips.map(
+                            (entry) => html`<div class="list-item">
+                                <div class="grow">
+                                    <code>${entry.ip}</code>
+                                    ${entry.ban_id ? html` <span class="badge danger">Banned</span>` : ""}
+                                    <div class="muted">
+                                        ${[
+                                          entry.registration ? "Registered here" : "",
+                                          entry.sessions ? plural(entry.sessions, "session") : "",
+                                          `last seen ${fmtDate(entry.last_seen)}`,
+                                          plural(entry.accounts, "account"),
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ")}
+                                    </div>
+                                </div>
+                                <button class="btn small" type="button" data-open-ip="${entry.ip}">Open address</button>
+                            </div>`,
+                          )}
+                      </div>`
+                    : html`<p class="muted" style="margin:0">No addresses recorded. Accounts made before addresses were recorded only show the addresses of their current sessions.</p>`
+                }
+            </section>
+
+            ${
+              access.manage_users
+                ? ""
+                : html`<div class="card">
+                      <h3>Profile</h3>
+                      <div class="list">
+                          <div class="list-item"><span class="grow muted">Display name</span><span>${u.global_name || html`<span class="muted">Not set</span>`}</span></div>
+                          <div class="list-item"><span class="grow muted">Pronouns</span><span>${u.pronouns || html`<span class="muted">Not set</span>`}</span></div>
+                          <div class="list-item"><span class="grow muted">Bio</span><span style="white-space:pre-wrap;text-align:right">${u.bio || html`<span class="muted">Not set</span>`}</span></div>
+                      </div>
+                  </div>`
+            }
+            ${
+              editsAccount
+                ? html`<form id="user-form" class="card stack">
+                <h3>${access.manage_users ? "Profile & account" : "Account"}</h3>
+                ${
+                  access.manage_users
+                    ? html`<label>Username<input name="username" value="${u.username}" minlength="2" maxlength="32" required /></label>
+                <label>Pronouns<input name="pronouns" value="${u.pronouns ?? ""}" maxlength="40" /></label>
+                <div class="form-grid">
+                    ${imageField("avatar", "Avatar", u.avatar)} ${imageField("banner", "Profile banner", u.banner)}
+                    <label>Accent color<input type="color" name="accent_color" value="${hexColor(u.accent_color)}" /></label>
+                    <label class="toggle"
+                        ><input type="checkbox" name="accent_default" ${u.accent_color == null ? raw("checked") : ""} /><span>Use automatic accent color</span></label
+                    >
+                    <label>Primary profile color<input type="color" name="theme_primary" value="${hexColor(u.theme_colors?.[0])}" /></label>
+                    <label>Secondary profile color<input type="color" name="theme_secondary" value="${hexColor(u.theme_colors?.[1])}" /></label>
+                    <label class="toggle"><input type="checkbox" name="theme_default" ${!u.theme_colors ? raw("checked") : ""} /><span>Use default profile theme</span></label>
+                </div>
+                <label>Display name<input name="global_name" value="${u.global_name ?? ""}" maxlength="32" placeholder="${u.username}" /></label>
+                <label>Bio<textarea name="bio" maxlength="1024">${u.bio ?? ""}</textarea></label>
+                <div class="form-grid">
+                    ${cosmeticField(0, "avatar_decoration_sku_id", "Avatar decoration", u.avatar_decoration_sku_id)}
+                    ${cosmeticField(2, "nameplate_sku_id", "Nameplate", u.nameplate_sku_id)} ${cosmeticField(1, "profile_effect_sku_id", "Profile effect", cosmeticOf(1))}
+                    ${cosmeticField(3, "profile_frame_sku_id", "Profile frame", cosmeticOf(3))}
+                </div>
+                <div class="stack">
+                    <h3>Name tag</h3>
+                    <div class="row">
+                        <select name="tag" class="grow" style="max-width:260px">
+                            ${options(USER_TAGS, u.tag ?? "none")}
+                        </select>
+                        <span class="row" style="gap:6px"><span class="muted">Preview</span><strong>${userName(u)}</strong><span id="tag-preview"></span></span>
+                    </div>
+                    <span class="hint muted" id="tag-hint"></span>
+                </div>
+                <div class="stack">
+                    <div class="row" style="justify-content:space-between">
+                        <h3>Profile badges</h3>
+                        ${
+                          isOperator
+                            ? html`
+                                <a class="btn small ghost" href="#/badges">Manage badges</a>
+                              `
+                            : ""
+                        }
+                    </div>
+                    ${
+                      badges.length
+                        ? html`<div class="checks">
+                                  ${badges.map(
+                                    (b) =>
+                                      html`<label class="toggle"
+                                              ><input type="checkbox" name="badge" value="${b.id}" ${u.badge_ids?.includes(b.id) ? raw("checked") : ""} /><span
+                                                  class="row"
+                                                  style="gap:8px"
+                                                  >${badgeIcon(b)}${b.description}</span
+                                              ></label
+                                          >`,
+                                  )}
+                              </div>`
+                        : html`<p class="muted" style="margin:0">No badges yet.${
+                            isOperator
+                              ? html`
+                                  <a href="#/badges">Create one</a>.
+                                `
+                              : ""
+                          }</p>`
+                    }
+                </div>`
+                    : ""
+                }
+                ${access.support ? html`<label class="toggle"><input type="checkbox" name="verified" ${u.verified ? raw("checked") : ""} /><span>Email verified</span></label>` : ""}
+                ${
+                  access.moderate
+                    ? html`<label class="toggle"
+                    ><input type="checkbox" name="disabled" ${u.disabled ? raw("checked") : ""} ${isSelf ? raw("disabled") : ""} /><span
+                        >Account disabled<span class="hint">Blocks sign-in and API access and ends their sessions. Reversible.</span></span
+                    ></label
+                >`
+                    : ""
+                }
+                ${
+                  isOperator
+                    ? html`
+                              <div class="stack">
+                                  <h3>Instance rights</h3>
+                                  <div class="checks">
+                                      ${RIGHTS.map(
+                                        ([name, bit, hint]) =>
+                                          html`<label class="toggle"
+                                                  ><input
+                                                      type="checkbox"
+                                                      data-right="${bit}"
+                                                      ${hasRight(u.rights, bit) ? raw("checked") : ""}
+                                                      ${isSelf && bit === 0 ? raw("disabled") : ""}
+                                                  /><span><code>${name}</code><span class="hint">${hint}</span></span></label
+                                              >`,
+                                      )}
+                                  </div>
+                              </div>
+                          `
+                    : ""
+                }
+                <div class="form-actions"><button class="btn primary" type="submit">Save user</button></div>
+            </form>`
+                : ""
+            }
+
+            <div class="card stack" id="staff-roles-card"></div>
+            ${access.reports ? html`<div class="card stack" id="standing-card"></div>` : ""}
+            <div class="card stack" id="security-card"></div>
+            <div class="card stack" id="sessions-card"></div>
+            <div class="card stack" id="invites-card"></div>
+
+            ${
+              u.guilds.length
+                ? html`<div class="card">
+                          <h3>Servers (${u.guilds.length})</h3>
+                          <div class="list">
+                              ${u.guilds.map(
+                                (g) =>
+                                  html`<div class="list-item">
+                                          ${guildIcon(g)}<span class="grow">${g.name}</span>${
+                                            g.owner
+                                              ? html`
+                                                  <span class="badge accent">Owner</span>
+                                                `
+                                              : ""
+                                          }
+                                          ${state.overview.access.guilds ? html`<button class="btn small ghost" data-guild="${g.id}" type="button">Open</button>` : ""}
+                                      </div>`,
+                              )}
+                          </div>
+                      </div>`
+                : ""
+            }
+            ${
+              u.instance_bans.length
+                ? html`<div class="card">
+                          <h3>Instance bans</h3>
+                          <div class="list">
+                              ${u.instance_bans.map((b) => html`<div class="list-item"><span class="grow">${b.reason}</span><span class="muted">${fmtDay(b.created_at)}</span></div>`)}
+                          </div>
+                      </div>`
+                : ""
+            }
+            ${
+              !isSelf && access.manage_users
+                ? html`
+                    <div class="card danger-zone stack">
+                      <h3>Danger zone</h3>
+                      <p class="muted" style="margin: 0">
+                        Permanently deletes the account, its DMs and memberships, and hands owned servers to the
+                        next-highest member. This can't be undone.
+                      </p>
+                      <label class="toggle"
+                        ><input type="checkbox" id="ban-persist" checked /><span
+                          >Ban them from registering again<span class="hint"
+                            >Adds them to the instance ban list with the reason below.</span
+                          ></span
+                        ></label
+                      >
+                      <label>Reason<input id="ban-reason" placeholder="Shown in the instance ban list" /></label>
+                      <div><button class="btn danger" id="ban-user" type="button">Delete & ban user</button></div>
+                    </div>
+                  `
+                : ""
+            }
+        `,
+  );
+
+  import("/admin/user-customization.js")
+    .then(({ mountUserCustomization }) => {
+      if (body.isConnected && !$("#drawer").hidden) mountUserCustomization(body, u, { api, toast, editable: access.manage_users });
+    })
+    .catch(() => toast("Could not load account customization", "err"));
+  $("#user-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const patch = {};
+    if (access.support) patch.verified = form.verified.checked;
+    if (access.moderate && !isSelf) patch.disabled = form.disabled.checked;
+    if (access.manage_users) Object.assign(patch, {
+      username: form.username.value,
+      pronouns: form.pronouns.value,
+      accent_color: form.accent_default.checked
+        ? null
+        : parseInt(form.accent_color.value.slice(1), 16),
+      theme_colors: form.theme_default.checked
+        ? null
+        : [form.theme_primary, form.theme_secondary].map((input) =>
+            parseInt(input.value.slice(1), 16),
+          ),
+      global_name: form.global_name.value,
+      bio: form.bio.value,
+      tag: form.tag.value,
+    });
+    // keep the order badges were originally given in, appending new ones
+    if (access.manage_users) {
+    for (const field of ["avatar_decoration_sku_id", "nameplate_sku_id"]) {
+      if (form.elements[field].value !== (u[field] ?? ""))
+        patch[field] = form.elements[field].value || null;
+    }
+    if (
+      form.profile_effect_sku_id.value !== cosmeticOf(1) ||
+      form.profile_frame_sku_id.value !== cosmeticOf(3)
+    )
+      patch.collectibles_sku_ids = [
+        form.profile_effect_sku_id.value,
+        form.profile_frame_sku_id.value,
+      ].filter(Boolean);
+    const checked = $$("input[name=badge]:checked", form).map((x) => x.value);
+    const nextBadges = [
+      ...(u.badge_ids ?? []).filter((b) => checked.includes(b)),
+      ...checked.filter((b) => !(u.badge_ids ?? []).includes(b)),
+    ];
+    if (JSON.stringify(nextBadges) !== JSON.stringify(u.badge_ids ?? []))
+      patch.badge_ids = nextBadges;
+    }
+    if (isOperator) {
+      let rights = BigInt(u.rights || 0);
+      for (const box of $$("[data-right]", form)) {
+        const bit = 1n << BigInt(box.dataset.right);
+        rights = box.checked ? rights | bit : rights & ~bit;
+      }
+      if (rights.toString() !== String(u.rights)) patch.rights = rights.toString();
+    }
+    const saved = await act(
+      $("button[type=submit]", form),
+      async () => {
+        if (access.manage_users) await imagePatch(form, ["avatar", "banner"], patch);
+        return api(`/admin/users/${u.id}`, { method: "PATCH", body: patch });
+      },
+      "User updated",
+    );
+    if (saved && form.isConnected && !$("#drawer").hidden && !form.dataset.dirty) {
+      reload?.();
+      openUser(u.id, reload);
+    }
+  });
+
+  for (const input of $$("[data-cosmetic-search]", body))
+    input.addEventListener(
+      "input",
+      debounce(() => {
+        const select = $("#user-form", body).elements[input.dataset.cosmeticSearch];
+        mount(
+          select,
+          options(
+            choicesFor(Number(input.dataset.cosmeticType), select.value, input.value),
+            select.value,
+          ),
+        );
+      }, 150),
+    );
+
+  const syncTag = () => {
+    const tag = $("#user-form")?.tag?.value;
+    if (!tag) return;
+    mount($("#tag-preview"), nameTag(tag, u.bot));
+    $("#tag-hint").textContent =
+      tag === "verified_bot" && !u.bot
+        ? "Verified Bot only shows on bot accounts. This is a regular user, so their name will show no tag."
+        : (USER_TAGS.find(([k]) => k === tag)?.[2] ?? "");
+  };
+  $("#user-form")?.tag?.addEventListener("change", syncTag);
+  syncTag();
+
+  for (const btn of $$("[data-guild]", body))
+    btn.addEventListener("click", () => openGuild(btn.dataset.guild));
+
+  const renderStanding = () => {
+    const [, label, tone] = standingOf(standing.standing.state);
+    const card = $("#standing-card");
+    mount(
+      card,
+      html`
+                <div class="row" style="justify-content:space-between">
+                    <h3>Account standing</h3>
+                    <span class="badge ${tone}" style="font-size:12px;padding:3px 10px"><span class="dot"></span>${label}</span>
+                </div>
+                ${
+                  access.moderate
+                    ? html`<label
+                    >Standing<span class="hint"
+                        >What the user sees on their Account Standing page. Automatic goes down one step per active violation (suspended for disabled accounts).</span
+                    ><select name="standing">
+                        <option value="">Automatic (${standingOf(standing.standing.automatic)[1].toLowerCase()})</option>
+                        ${options(STANDINGS, standing.standing.override ?? "")}
+                    </select></label
+                >`
+                    : ""
+                }
+                <div class="stack">
+                    <h3>Violations (${standing.violations.length})</h3>
+                    ${
+                      standing.violations.length
+                        ? standing.violations.map(
+                            (v) =>
+                              html`<div class="violation ${v.active ? "" : "inactive"}" data-violation="${v.id}">
+                                          <div class="row">
+                                              <strong class="grow">${violationType(v.classification_type)}</strong>
+                                              ${
+                                                v.appeal_status === 1
+                                                  ? html`
+                                                      <span class="badge warn">Appeal pending</span>
+                                                    `
+                                                  : ""
+                                              }
+                                              ${
+                                                v.appeal_status === 2
+                                                  ? html`
+                                                      <span class="badge">Appeal denied</span>
+                                                    `
+                                                  : ""
+                                              }
+                                              ${
+                                                v.appeal_status === 3
+                                                  ? html`
+                                                      <span class="badge ok">Overturned</span>
+                                                    `
+                                                  : ""
+                                              }
+                                              ${
+                                                v.active
+                                                  ? html`
+                                                      <span class="badge danger">Active</span>
+                                                    `
+                                                  : v.appeal_status !== 3
+                                                    ? html`
+                                                        <span class="badge">Expired</span>
+                                                      `
+                                                    : ""
+                                              }
+                                          </div>
+                                          <p>${v.description}</p>
+                                          ${
+                                            v.appeal_status
+                                              ? html`<div class="appeal-note">
+                                                        <strong>Appeal</strong> · ${APPEAL_REASONS[v.appeal_signal ?? 3]}${v.appealed_at ? html` · ${fmtDate(v.appealed_at)}` : ""}
+                                                        ${v.appeal_user_input ? html`<p>${v.appeal_user_input}</p>` : ""}
+                                                    </div>`
+                                              : ""
+                                          }
+                                          ${v.actions.length ? html`<div class="badges">${v.actions.map((a) => html`<span class="badge">${violationAction(a.action_type)}</span>`)}</div>` : ""}
+                                          <div class="muted">
+                                              Issued ${fmtDate(v.created_at)}${v.issued_by ? html` by ${userName(v.issued_by)}` : ""} ·
+                                              ${v.permanent ? "Permanent" : html`${v.active || new Date(v.expires_at) > new Date() ? "Expires" : "Expired"} ${fmtDate(v.expires_at)}`}
+                                          </div>
+                                          ${
+                                            access.moderate
+                                              ? html`<div class="row" style="justify-content:flex-end">
+                                              ${
+                                                v.appeal_status === 1
+                                                  ? html`
+                                                      <button class="btn small" type="button" data-appeal="2">Deny appeal</button
+                                                      ><button class="btn small primary" type="button" data-appeal="3">Overturn</button>
+                                                    `
+                                                  : ""
+                                              }
+                                              <button class="btn small ghost" type="button" data-remove-violation>Remove</button>
+                                          </div>`
+                                              : ""
+                                          }
+                                      </div>`,
+                          )
+                        : html`
+                            <p class="muted" style="margin: 0">No violations.</p>
+                          `
+                    }
+                </div>
+                ${
+                  access.moderate
+                    ? html`<details class="stack">
+                    <summary class="btn small" style="width:max-content">Add violation</summary>
+                    <form id="violation-form" class="stack" style="margin-top:12px">
+                        <label
+                            >Type<select name="classification_type">
+                                ${options(VIOLATION_TYPES, 3030)}
+                            </select></label
+                        >
+                        <label
+                            >Message to the user<span class="hint">Shown on their Account Standing page.</span
+                            ><textarea name="description" required maxlength="2000" placeholder="You sent unsolicited advertisements to other members."></textarea>
+                        </label>
+                        <div class="stack">
+                            <span class="muted">Actions taken</span>
+                            <div class="checks">
+                                ${VIOLATION_ACTIONS.map(
+                                  ([id, label]) =>
+                                    html`<label class="toggle"
+                                            ><input type="checkbox" name="action" value="${id}" ${id === 4 ? raw("checked") : ""} /><span>${label}</span></label
+                                        >`,
+                                )}
+                            </div>
+                        </div>
+                        <label
+                            >Counts against them for<select name="duration">
+                                ${options(VIOLATION_DURATIONS, 90)}
+                            </select></label
+                        >
+                        <p class="muted" style="margin:0">This records the violation and its effect on their standing. To actually restrict the account, disable it above.</p>
+                        <div class="form-actions"><button class="btn danger" type="submit">Add violation</button></div>
+                    </form>
+                </details>`
+                    : ""
+                }
+            `,
+    );
+
+    card.querySelector("[name=standing]")?.addEventListener("change", async (e) => {
+      const value = e.target.value === "" ? null : Number(e.target.value);
+      const saved = await act(
+        e.target,
+        () => api(`/admin/users/${u.id}`, { method: "PATCH", body: { account_standing: value } }),
+        "Standing updated",
+      );
+      if (saved) {
+        standing = await api(`/admin/users/${u.id}/violations`);
+        renderStanding();
+      }
+    });
+
+    for (const row of $$("[data-violation]", card)) {
+      const vid = row.dataset.violation;
+      for (const btn of $$("[data-appeal]", row))
+        btn.addEventListener("click", async () => {
+          const next = await act(
+            btn,
+            () =>
+              api(`/admin/users/${u.id}/violations/${vid}`, {
+                method: "PATCH",
+                body: { appeal_status: Number(btn.dataset.appeal) },
+              }),
+            btn.dataset.appeal === "3" ? "Violation overturned" : "Appeal denied",
+          );
+          if (next) {
+            standing = next;
+            renderStanding();
+          }
+        });
+      $("[data-remove-violation]", row)?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+        if (
+          !(await confirmAction("Remove this violation completely? Use Overturn instead to keep a record of it."))
+        )
+          return;
+        const next = await act(
+          confirmTarget,
+          () => api(`/admin/users/${u.id}/violations/${vid}`, { method: "DELETE" }),
+          "Violation removed",
+        );
+        if (next) {
+          standing = next;
+          renderStanding();
+        }
+      });
+    }
+
+    $("#violation-form", card)?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const payload = {
+        classification_type: Number(form.classification_type.value),
+        description: form.description.value,
+        actions: $$("input[name=action]:checked", form).map((x) => ({
+          action_type: Number(x.value),
+        })),
+        expires_in_days: form.duration.value ? Number(form.duration.value) : null,
+      };
+      const next = await act(
+        $("button[type=submit]", form),
+        () => api(`/admin/users/${u.id}/violations`, { method: "POST", body: payload }),
+        "Violation added",
+      );
+      if (next) {
+        standing = next;
+        renderStanding();
+      }
+    });
+  };
+  if (standing) renderStanding();
+  renderUserStaffRoles(u);
+  renderUserSecurity(u);
+  renderUserSessions(u);
+  for (const button of $$("[data-open-ip]", body)) button.addEventListener("click", () => openIp(button.dataset.openIp, reload));
+  renderUserInvites(u);
+
+  $("#ban-persist")?.addEventListener("change", (e) => {
+    $("#ban-user").textContent = e.target.checked ? "Delete & ban user" : "Delete user";
+  });
+  $("#ban-user")?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    const ban = $("#ban-persist").checked;
+    if (
+      !(await confirmAction(`Permanently delete${ban ? " and ban" : ""} ${userName(u)}? This can't be undone.`))
+    )
+      return;
+    const reason =
+      $("#ban-reason").value.trim() ||
+      `${ban ? "Banned" : "Deleted"} from the admin dashboard by ${state.me.username}`;
+    const done = await act(
+      confirmTarget,
+      () =>
+        api(`/users/${u.id}/delete`, { method: "POST", body: { reason, persistInstanceBan: ban } }),
+      `${userName(u)} was deleted${ban ? " and banned" : ""}`,
+    );
+    if (done !== undefined) {
+      closeDrawer();
+      reload?.();
+    }
+  });
+}
+
+async function renderUserStaffRoles(u) {
+  const card = $("#staff-roles-card");
+  if (!card) return;
+  if (!state.overview.access.users) return card.remove();
+  let held, catalog;
+  try {
+    [held, catalog] = await Promise.all([
+      api(`/admin/users/${u.id}/staff-roles`),
+      state.overview.access.staff ? api("/admin/staff/roles") : null,
+    ]);
+  } catch (e) {
+    if (e.status === 401 || e.status === 499) return;
+    return mount(card, html`<h3>Staff roles</h3><p class="form-error">${e.message}</p>`);
+  }
+  if (!card.isConnected) return;
+  const heldIds = new Set(held.roles.map((role) => role.id));
+  const locked = (role) => catalog.level != null && role.position >= catalog.level;
+  mount(
+    card,
+    html`
+      <h3>Staff roles</h3>
+      ${held.roles.length ? html`<div class="badges">${held.roles.map(staffRoleBadge)}</div>` : html`<p class="muted" style="margin:0">No staff roles</p>`}
+      ${
+        catalog?.roles.length
+          ? html`<form id="staff-roles-form" class="stack">
+              <div class="checks">
+                ${catalog.roles.map(
+                  (role) => html`<label class="toggle"
+                    ><input type="checkbox" name="role" value="${role.id}" ${heldIds.has(role.id) ? raw("checked") : ""} ${locked(role) ? raw("disabled") : ""} /><span
+                      >${role.name}${locked(role) ? html`<span class="hint">At or above your own role</span>` : ""}</span
+                    ></label
+                  >`,
+                )}
+              </div>
+              <div class="form-actions"><button class="btn primary" type="submit">Save staff roles</button></div>
+            </form>`
+          : ""
+      }
+    `,
+  );
+  const form = $("#staff-roles-form", card);
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const role_ids = $$("input[name=role]:checked", form).map((box) => box.value);
+    const saved = await act(
+      $("button[type=submit]", form),
+      () => api(`/admin/users/${u.id}/staff-roles`, { method: "PUT", body: { role_ids } }),
+      "Staff roles saved",
+    );
+    if (saved) renderUserStaffRoles(u);
+  });
+}
+
+const describeClient = (session) => {
+  const info = session.client_info ?? {};
+  const parts = [info.browser ?? info.client ?? info.platform, info.os].filter(Boolean);
+  return parts.length ? parts.join(" on ") : "Unknown client";
+};
+
+async function renderUserSecurity(u) {
+  const card = $("#security-card");
+  if (!card) return;
+  const isSelf = u.id === state.me.id;
+  let mfa;
+  try {
+    mfa = await api(`/admin/users/${u.id}/mfa`);
+  } catch (e) {
+    return mount(
+      card,
+      html`<h3>Sign-in & security</h3>
+                <p class="form-error">${e.message}</p>`,
+    );
+  }
+  const methods = [
+    mfa.totp ? "an authenticator app" : null,
+    mfa.security_keys
+      ? `${mfa.security_keys} security ${mfa.security_keys === 1 ? "key" : "keys"}`
+      : null,
+  ].filter(Boolean);
+  mount(
+    card,
+    html`
+            <h3>Sign-in & security</h3>
+            <div class="list">
+                <div class="list-item">
+                    <div class="grow">
+                        <strong>Two-factor authentication</strong>
+                        <div class="muted">
+                            ${
+                              mfa.mfa_enabled
+                                ? html`On with
+                                      ${methods.join(" and ") || "a method this page can't name"}${mfa.backup_codes ? html`, ${fmtNumber(mfa.backup_codes)} backup codes left` : ""}`
+                                : "Off"
+                            }
+                        </div>
+                    </div>
+                    ${
+                      mfa.mfa_enabled && !isSelf && state.overview.access.support
+                        ? html`
+                            <button class="btn small" id="mfa-reset" type="button">Turn off 2FA</button>
+                          `
+                        : ""
+                    }
+                </div>
+                ${
+                  state.overview.access.support
+                    ? html`<div class="list-item">
+                    <div class="grow">
+                        <strong>Password</strong>
+                        <div class="muted">
+                            Make a reset link that works for one hour. ${u.email ? "It can also be emailed to them." : "They have no email, so send them the link yourself."}
+                        </div>
+                    </div>
+                    ${
+                      !isSelf
+                        ? html`
+                            <button class="btn small" id="password-reset" type="button">Make reset link</button>
+                          `
+                        : ""
+                    }
+                </div>`
+                    : ""
+                }
+            </div>
+            <div id="reset-result" hidden></div>
+        `,
+  );
+
+  $("#mfa-reset", card)?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    if (
+      !(await confirmAction(
+        `Turn off two-factor for ${userName(u)}? Their authenticator app, security keys and backup codes stop working, and they can sign in with only their password.`,
+      ))
+    )
+      return;
+    const done = await act(
+      confirmTarget,
+      () => api(`/admin/users/${u.id}/mfa`, { method: "DELETE" }),
+      "Two-factor turned off",
+    );
+    if (done !== undefined) renderUserSecurity(u);
+  });
+  $("#password-reset", card)?.addEventListener("click", (e) => {
+    e.currentTarget.hidden = true;
+    const result = $("#reset-result", card);
+    result.hidden = false;
+    mount(
+      result,
+      html`<form id="reset-form" class="stack" style="gap:10px">
+                ${
+                  u.email
+                    ? html`<label class="toggle"
+                              ><input type="checkbox" name="send_email" checked /><span
+                                  >Email the link to ${u.email}<span class="hint">Only sent when the instance has email set up.</span></span
+                              ></label
+                          >`
+                    : ""
+                }
+                <label class="toggle"
+                    ><input type="checkbox" name="revoke_sessions" /><span
+                        >Sign them out everywhere<span class="hint">Use this when the account might be compromised.</span></span
+                    ></label
+                >
+                <div class="form-actions" style="margin-top:0"><button class="btn primary small" type="submit">Make reset link</button></div>
+            </form>`,
+    );
+    $("#reset-form", result).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const body = {
+        send_email: !!form.send_email?.checked,
+        revoke_sessions: form.revoke_sessions.checked,
+      };
+      const out = await act($("button[type=submit]", form), () =>
+        api(`/admin/users/${u.id}/password-reset`, { method: "POST", body }),
+      );
+      if (!out) return;
+      mount(
+        result,
+        html`<div class="stack" style="gap:8px">
+                    <label
+                        >Reset link<span class="hint">Works once, for one hour, and stops working if they change their password another way.</span
+                        ><input id="reset-link" readonly value="${out.link}"
+                    /></label>
+                    <div class="row">
+                        <button class="btn small" id="copy-reset" type="button">Copy link</button>
+                        <span class="muted"
+                            >${out.emailed ? `Also emailed to ${u.email}.` : body.send_email ? "Email isn't set up on this instance, so nothing was sent." : ""}${
+                              body.revoke_sessions ? " Their sessions were ended." : ""
+                            }</span
+                        >
+                    </div>
+                </div>`,
+      );
+      $("#copy-reset", result).addEventListener("click", () =>
+        navigator.clipboard.writeText(out.link).then(
+          () => toast("Link copied"),
+          () => $("#reset-link", result).select(),
+        ),
+      );
+      if (body.revoke_sessions) renderUserSessions(u);
+    });
+  });
+}
+
+const invitesState = { state: "all", q: "", offset: 0, limit: 50 };
+const INVITE_STATES = {
+  active: html`<span class="badge ok">Working</span>`,
+  revoked: html`<span class="badge danger">Revoked</span>`,
+  expired: html`<span class="badge">Expired</span>`,
+  used_up: html`<span class="badge">Used up</span>`,
+};
+const INVITE_DURATIONS = [
+  [0, "Never"],
+  [3600, "1 hour"],
+  [86400, "1 day"],
+  [604800, "7 days"],
+  [2592000, "30 days"],
+  [7776000, "90 days"],
+];
+const inviteLink = (code) => `${location.origin}/register?instance_invite=${encodeURIComponent(code)}`;
+const inviteUses = (invite) =>
+  `${fmtNumber(invite.uses)} of ${invite.max_uses ? fmtNumber(invite.max_uses) : "unlimited"}`;
+const inviteUserLink = (u) =>
+  u?.username
+    ? html`<button class="btn small ghost" type="button" data-open-user="${u.id}">${userName(u)}</button>${u.disabled ? html` <span class="badge danger">Disabled</span>` : ""}`
+    : html`<span class="muted">${u?.id ?? "Deleted account"}</span>`;
+const bindUserLinks = (root) => {
+  for (const button of $$("[data-open-user]", root))
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openUser(button.dataset.openUser);
+    });
+};
+
+async function renderInstanceInvites(view) {
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Instance invites</h1>
+                    <p class="muted" id="invites-intro">Codes that let people make an account. Members make their own from User Settings, and staff invites don't count against anyone.</p>
+                </div>
+                ${state.overview.access.manage_users ? html`<button class="btn primary" id="new-instance-invite" type="button">Create invite</button>` : ""}
+            </div>
+            <div class="row" style="margin-bottom:12px">
+                <label class="grow list-search">Find invites<input id="invite-search" type="search" placeholder="Exact code or note text" value="${invitesState.q}" aria-controls="invite-results" /></label>
+                <label class="list-filter"
+                    >Show<select id="invite-state">
+                        ${options(
+                          [
+                            ["all", "All invites"],
+                            ["active", "Working"],
+                            ["inactive", "Revoked, expired or used up"],
+                          ],
+                          invitesState.state,
+                        )}
+                    </select></label
+                >
+            </div>
+            <div class="list-status muted" id="invite-status" role="status" aria-live="polite" hidden></div>
+            <div id="invite-results"><div class="spinner">Loading…</div></div>
+        `,
+  );
+  const results = $("#invite-results", view);
+  const requests = latestList(view, results, $("#invite-status", view));
+  const load = async () => {
+    const params = new URLSearchParams({
+      state: invitesState.state,
+      q: invitesState.q,
+      offset: invitesState.offset,
+      limit: invitesState.limit,
+    });
+    await requests.load(
+      `/admin/instance-invites?${params}`,
+      ({ invites, total, invite_only }) => {
+        $("#invites-intro", view).textContent = invite_only
+          ? "The instance is invite-only, so every new account needs one of these codes. Members make their own from User Settings, and staff invites don't count against anyone."
+          : "Registration is open, so these codes only record who brought each person in. Turn on invite-only in Settings to require them.";
+        mount(
+          results,
+          invites.length
+            ? html`<div class="table-wrap">
+                      <table>
+                          <thead>
+                              <tr>
+                                  <th>Code</th>
+                                  <th>Made by</th>
+                                  <th>Uses</th>
+                                  <th class="hide-sm">Expires</th>
+                                  <th>State</th>
+                              </tr>
+                          </thead>
+                          <tbody>
+                              ${invites.map(
+                                (invite) =>
+                                  html`<tr data-invite="${invite.code}">
+                                          <td>
+                                              <strong>${invite.code}</strong>
+                                              ${invite.note ? html`<div class="muted">${invite.note}</div>` : ""}
+                                          </td>
+                                          <td>${invite.staff ? html`<span class="badge accent">Staff</span> ` : ""}${inviteUserLink(invite.creator)}</td>
+                                          <td class="num">${inviteUses(invite)}</td>
+                                          <td class="hide-sm">${invite.expires_at ? fmtDate(invite.expires_at) : "Never"}</td>
+                                          <td>${INVITE_STATES[invite.state]}</td>
+                                      </tr>`,
+                              )}
+                          </tbody>
+                      </table>
+                  </div>
+                  ${pager(total, invitesState)}`
+            : html`<div class="card empty">${state.overview.access.manage_users ? "No invites match. Create one to let someone sign up." : "No invites match."}</div>`,
+        );
+        bindUserLinks(results);
+        for (const row of $$("tr[data-invite]", results))
+          row.addEventListener("click", () => openInstanceInvite(row.dataset.invite, load));
+        bindPager(results, total, invitesState, load);
+      },
+      load,
+    );
+  };
+  const search = debounce(load);
+  $("#invite-search", view).addEventListener("input", (event) => {
+    requests.cancel();
+    invitesState.q = event.target.value.trim();
+    invitesState.offset = 0;
+    search();
+  });
+  $("#invite-state", view).addEventListener("change", (event) => {
+    invitesState.state = event.target.value;
+    invitesState.offset = 0;
+    load();
+  });
+  $("#new-instance-invite", view)?.addEventListener("click", () => openNewInstanceInvite(load));
+  await load();
+}
+
+function openNewInstanceInvite(reload) {
+  const body = openDrawer(
+    "Create invite",
+    html`
+            <form id="instance-invite-form" class="stack">
+                <label>People who can join<span class="hint">0 means no limit.</span><input name="max_uses" type="number" inputmode="numeric" min="0" max="10000" step="1" value="1" required /></label>
+                <label
+                    >Expires after<select name="max_age_seconds">
+                        ${options(INVITE_DURATIONS, 604800)}
+                    </select></label
+                >
+                <label>Note<span class="hint">Only staff see it, for example who the invite is for.</span><input name="note" maxlength="200" /></label>
+                <div class="form-actions"><button class="btn primary" type="submit">Create invite</button></div>
+            </form>
+        `,
+  );
+  if (!body) return;
+  const form = $("#instance-invite-form", body);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const created = await act(
+      $("button[type=submit]", form),
+      () =>
+        api("/admin/instance-invites", {
+          method: "POST",
+          body: {
+            max_uses: Number(form.max_uses.value),
+            max_age_seconds: Number(form.max_age_seconds.value),
+            note: form.note.value.trim() || undefined,
+          },
+        }),
+      "Invite created",
+    );
+    if (!created) return;
+    closeDrawer({ discard: true });
+    reload?.();
+    openInstanceInvite(created.code, reload);
+  });
+}
+
+async function openInstanceInvite(code, reload) {
+  const body = openDrawer("Invite", html`<div class="spinner">Loading…</div>`);
+  if (!body) return;
+  let invite;
+  try {
+    invite = await api(`/admin/instance-invites/${encodeURIComponent(code)}`);
+  } catch (e) {
+    if (body.isConnected) mount(body, html`<p class="form-error">${e.message}</p>`);
+    return;
+  }
+  if (!body.isConnected || $("#drawer").hidden) return;
+  const joinedCount = invite.joined_users.length;
+  mount(
+    body,
+    html`
+            <div class="stack">
+                <div class="row" style="justify-content:space-between">
+                    <h2 style="margin:0">${invite.code}</h2>
+                    ${INVITE_STATES[invite.state]}
+                </div>
+                <div class="row" style="align-items:flex-end">
+                    <label class="grow">Invite link<input id="invite-link" readonly value="${inviteLink(invite.code)}" /></label>
+                    <button class="btn" id="invite-copy" type="button">Copy link</button>
+                </div>
+                <div class="list">
+                    <div class="list-item"><span class="grow muted">Made by</span><span>${invite.staff ? "Staff, " : ""}${inviteUserLink(invite.creator)}</span></div>
+                    <div class="list-item"><span class="grow muted">Created</span><span>${fmtDate(invite.created_at)}</span></div>
+                    <div class="list-item"><span class="grow muted">Expires</span><span>${invite.expires_at ? fmtDate(invite.expires_at) : "Never"}</span></div>
+                    <div class="list-item"><span class="grow muted">Uses</span><span>${inviteUses(invite)}</span></div>
+                    <div class="list-item"><span class="grow muted">Accounts below it in the invite tree</span><span>${fmtNumber(invite.branch_size)}</span></div>
+                    ${invite.note ? html`<div class="list-item"><span class="grow muted">Note</span><span>${invite.note}</span></div>` : ""}
+                </div>
+                <h3>Joined with this invite</h3>
+                ${
+                  joinedCount
+                    ? html`<div class="list">
+                              ${invite.joined_users.map(
+                                (row) =>
+                                  html`<div class="list-item">
+                                          <span class="grow">${inviteUserLink(row.user)}</span><span class="muted">${fmtDay(row.joined_at)}</span>
+                                      </div>`,
+                              )}
+                          </div>`
+                    : html`<p class="muted" style="margin:0">Nobody has joined with it yet.</p>`
+                }
+                ${
+                  state.overview.access.manage_users
+                    ? html`<form id="invite-revoke" class="card stack">
+                    <h3>${invite.state === "revoked" ? "Disable accounts" : "Revoke invite"}</h3>
+                    <p class="muted" style="margin:0">Revoking stops the code from working. Accounts with staff rights are never disabled.</p>
+                    <label
+                        >Also disable<select name="disable">
+                            ${options(
+                              [
+                                ["none", "Nobody, only revoke the code"],
+                                ["joined", `The ${fmtNumber(joinedCount)} ${joinedCount === 1 ? "account" : "accounts"} that joined with it`],
+                                ["branch", `Everyone below it in the invite tree (${fmtNumber(invite.branch_size)})`],
+                              ],
+                              "none",
+                            )}
+                        </select></label
+                    >
+                    <div class="form-actions"><button class="btn danger" type="submit">${invite.state === "revoked" ? "Disable accounts" : "Revoke invite"}</button></div>
+                </form>`
+                    : ""
+                }
+            </div>
+        `,
+  );
+  bindUserLinks(body);
+  $("#invite-copy", body).addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink(invite.code));
+      toast("Invite link copied");
+    } catch {
+      $("#invite-link", body).select();
+      toast("Couldn't copy the link. It's selected, so press Ctrl+C or Cmd+C.", "error");
+    }
+  });
+  const form = $("#invite-revoke", body);
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const disable = form.disable.value;
+    const count = disable === "branch" ? invite.branch_size : disable === "joined" ? joinedCount : 0;
+    if (count && !(await confirmAction(`Revoke ${invite.code} and disable ${fmtNumber(count)} ${count === 1 ? "account" : "accounts"}? They're signed out right away.`))) return;
+    const result = await act($("button[type=submit]", form), () =>
+      api(`/admin/instance-invites/${encodeURIComponent(invite.code)}/revoke`, { method: "POST", body: { disable } }),
+    );
+    if (!result) return;
+    toast(
+      result.disabled || result.skipped
+        ? `Invite revoked and ${fmtNumber(result.disabled)} ${result.disabled === 1 ? "account" : "accounts"} disabled${result.skipped ? `. Skipped ${fmtNumber(result.skipped)} staff` : ""}`
+        : "Invite revoked",
+    );
+    delete form.dataset.dirty;
+    closeDrawer({ discard: true });
+    reload?.();
+    openInstanceInvite(invite.code, reload);
+  });
+}
+
+const inviteTreeList = (nodes) =>
+  html`<ul class="invite-tree">
+        ${nodes.map(
+          (node) =>
+            html`<li>
+                    ${inviteUserLink(node.user)} <span class="muted">joined ${fmtDay(node.joined_at)}${node.invite_code ? ` with ${node.invite_code}` : ""}</span>
+                    ${node.children.length ? inviteTreeList(node.children) : ""}
+                </li>`,
+        )}
+    </ul>`;
+
+async function renderUserInvites(u) {
+  const card = $("#invites-card");
+  if (!card) return;
+  let data;
+  try {
+    data = await api(`/admin/users/${u.id}/invites`);
+  } catch (e) {
+    return mount(card, html`<h3>Invites</h3><p class="form-error">${e.message}</p>`);
+  }
+  if (!card.isConnected) return;
+  const { quota } = data;
+  const accounts = (n) => `${fmtNumber(n)} ${n === 1 ? "account" : "accounts"}`;
+  mount(
+    card,
+    html`
+            <h3>Invites</h3>
+            <div class="list">
+                <div class="list-item">
+                    <span class="grow muted">Invited by</span>
+                    <span
+                        >${
+                          data.invited_by
+                            ? html`${data.invited_by.inviter ? inviteUserLink(data.invited_by.inviter) : "a deleted account"}${data.invited_by.invite_code ? html` <span class="muted">with ${data.invited_by.invite_code}</span>` : ""}`
+                            : "Nobody, they joined without an invite"
+                        }</span
+                    >
+                </div>
+                ${data.chain.length > 1 ? html`<div class="list-item"><span class="grow muted">Invite chain, closest first</span><span>${data.chain.map((link) => userName(link)).join(", ")}</span></div>` : ""}
+                <div class="list-item">
+                    <span class="grow muted">Invites left</span>
+                    <span class="num">${fmtNumber(quota.available)} of ${fmtNumber(quota.total)}</span>
+                </div>
+                ${quota.eligible ? "" : html`<div class="list-item"><span class="grow muted">Can make invites from</span><span>${fmtDate(quota.eligible_at)}</span></div>`}
+            </div>
+            ${
+              state.overview.access.manage_users
+                ? html`<form id="invite-bonus" class="row" style="align-items:flex-end">
+                <label class="grow"
+                    >Extra invites<span class="hint">Added to the instance default. A negative number takes some away.</span
+                    ><input name="bonus_invites" type="number" inputmode="numeric" min="-1000" max="10000" step="1" value="${quota.bonus}" required
+                /></label>
+                <button class="btn" type="submit">Save extra invites</button>
+            </form>`
+                : ""
+            }
+            <h3>Brought in ${accounts(data.branch_size)}</h3>
+            ${
+              data.tree.length
+                ? html`${inviteTreeList(data.tree)}${data.tree_shown < data.branch_size ? html`<p class="muted">Showing the first ${fmtNumber(data.tree_shown)}.</p>` : ""}`
+                : html`<p class="muted" style="margin:0">Nobody has joined through this account.</p>`
+            }
+            ${
+              data.branch_size && state.overview.access.moderate
+                ? html`<form id="invite-branch" class="stack">
+                          <label class="toggle"><input type="checkbox" name="include_user" /><span>Also disable this account</span></label>
+                          <div class="form-actions"><button class="btn danger" type="submit">Disable everyone they brought in</button></div>
+                      </form>`
+                : ""
+            }
+            ${
+              data.invites.length
+                ? html`<details>
+                          <summary>Invite links they made (${fmtNumber(data.invites.length)})</summary>
+                          <div class="list">
+                              ${data.invites.map(
+                                (invite) =>
+                                  html`<div class="list-item">
+                                          <span class="grow"><button class="btn small ghost" type="button" data-invite-code="${invite.code}">${invite.code}</button> ${INVITE_STATES[invite.state]}</span>
+                                          <span class="muted num">${inviteUses(invite)}</span>
+                                      </div>`,
+                              )}
+                          </div>
+                      </details>`
+                : ""
+            }
+        `,
+  );
+  bindUserLinks(card);
+  for (const button of $$("[data-invite-code]", card))
+    button.addEventListener("click", () => openInstanceInvite(button.dataset.inviteCode));
+  const bonus = $("#invite-bonus", card);
+  bonus?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const saved = await act(
+      $("button", bonus),
+      () => api(`/admin/users/${u.id}/invites`, { method: "PATCH", body: { bonus_invites: Number(bonus.bonus_invites.value) } }),
+      "Extra invites saved",
+    );
+    if (saved) renderUserInvites(u);
+  });
+  const branch = $("#invite-branch", card);
+  branch?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const includeUser = branch.include_user.checked;
+    if (!(await confirmAction(`Disable ${accounts(data.branch_size)}${includeUser ? ` and ${userName(u)}` : ""} and revoke their invites? They're signed out right away.`))) return;
+    const result = await act($("button[type=submit]", branch), () =>
+      api(`/admin/users/${u.id}/invites/disable-branch`, { method: "POST", body: { include_user: includeUser } }),
+    );
+    if (!result) return;
+    toast(`${accounts(result.disabled)} disabled${result.skipped ? `. Skipped ${fmtNumber(result.skipped)} staff or your own account` : ""}`);
+    delete branch.dataset.dirty;
+    renderUserInvites(u);
+  });
+}
+
+async function renderUserSessions(u) {
+  const card = $("#sessions-card");
+  if (!card) return;
+  let sessions;
+  try {
+    sessions = await api(`/admin/users/${u.id}/sessions`);
+  } catch (e) {
+    return mount(
+      card,
+      html`<h3>Sessions</h3>
+                <p class="form-error">${e.message}</p>`,
+    );
+  }
+  mount(
+    card,
+    html`
+            <div class="row" style="justify-content:space-between">
+                <h3>Sessions (${sessions.length})</h3>
+                ${
+                  sessions.length && state.overview.access.support
+                    ? html`
+                        <button class="btn small" id="sessions-end-all" type="button">Sign out everywhere</button>
+                      `
+                    : ""
+                }
+            </div>
+            ${
+              sessions.length
+                ? html`<div class="list">
+                          ${sessions.map(
+                            (s) =>
+                              html`<div class="list-item" data-session="${s.id}">
+                                      <div class="grow">
+                                          <strong>${describeClient(s)}</strong>
+                                          <div class="muted">
+                                              Last active
+                                              ${fmtDate(s.last_seen ?? s.created_at)}${s.last_seen_location ? html` · ${s.last_seen_location}` : ""}${
+                                                s.last_seen_ip
+                                                  ? html` · <code>${s.last_seen_ip}</code>`
+                                                  : ""
+                                              }
+                                              · signed in ${fmtDay(s.created_at)}
+                                          </div>
+                                      </div>
+                                      ${state.overview.access.support ? html`<button class="btn small ghost" type="button" data-end>Sign out</button>` : ""}
+                                  </div>`,
+                          )}
+                      </div>`
+                : html`
+                    <p class="muted" style="margin: 0">Not signed in anywhere.</p>
+                  `
+            }
+        `,
+  );
+  const end = async (button, sessionIds) => {
+    const done = await act(
+      button,
+      () =>
+        api(`/admin/users/${u.id}/sessions/logout`, {
+          method: "POST",
+          body: sessionIds ? { session_ids: sessionIds } : {},
+        }),
+      sessionIds ? "Session ended" : "Signed out everywhere",
+    );
+    if (done !== undefined) renderUserSessions(u);
+  };
+  for (const row of $$("[data-session]", card))
+    $("[data-end]", row)?.addEventListener("click", (e) =>
+      end(e.currentTarget, [row.dataset.session]),
+    );
+  $("#sessions-end-all", card)?.addEventListener("click", (e) => {
+    if (
+      confirm(`Sign ${userName(u)} out of every session? They'll have to sign in again everywhere.`)
+    )
+      end(e.currentTarget);
+  });
+}
+
+/* ---------- reports ---------- */
+
+const REPORT_TYPES = {
+  ai_message: "AI moderation",
+  message: "Message",
+  first_dm: "First DM",
+  user: "User",
+  guild: "Server",
+  guild_discovery: "Server in Discovery",
+  guild_directory_entry: "Directory entry",
+  guild_scheduled_event: "Event",
+  stage_channel: "Stage",
+  application: "App",
+  widget: "Profile widget",
+  site: "Report form",
+};
+const REPORT_STATUSES = [
+  ["open", "Open", "warn"],
+  ["resolved", "Resolved", "ok"],
+  ["dismissed", "Dismissed", ""],
+];
+const reportStatus = (key) => REPORT_STATUSES.find(([k]) => k === key) ?? REPORT_STATUSES[0];
+
+const guessViolationType = (reason) => {
+  const text = (reason ?? "").toLowerCase();
+  const rules = [
+    ["spam", 3030],
+    ["scam", 4010],
+    ["fraud", 4010],
+    ["impersonat", 711],
+    ["hate", 320],
+    ["harass", 290],
+    ["abuse", 290],
+    ["violence", 210],
+    ["self-harm", 5090],
+    ["self harm", 5090],
+    ["minor", 280],
+    ["private identifying", 5305],
+    ["sexual", 100],
+    ["porn", 100],
+    ["illegal goods", 240],
+    ["drugs", 240],
+    ["stolen accounts", 230],
+    ["too young", 5411],
+  ];
+  return rules.find(([needle]) => text.includes(needle))?.[1] ?? 1;
+};
+
+const reportsState = { status: "open", source: "all", offset: 0, limit: 50 };
+
+async function renderReports(view) {
+  const [, , focus] = location.hash.split("/");
+  if (/^\d{5,20}$/.test(focus ?? "")) {
+    reportsState.user_id = focus;
+    reportsState.status = "all";
+    reportsState.offset = 0;
+  }
+  mount(
+    view,
+    html`
+      <div class="page-head">
+        <div>
+          <h1>Reports</h1>
+          <p class="muted">
+            User reports and AI moderation flags. Review the evidence, then dismiss the report or remove the message. AI flags are suggestions, not confirmed violations.
+          </p>
+        </div>
+      </div>
+      <div class="reports-toolbar card">
+        <label>Report source<select id="report-source"><option value="all">All reports</option><option value="ai">AI moderation</option><option value="human">User reports</option></select></label>
+      </div>
+      <div class="row" id="report-tabs" style="margin-bottom: 12px"></div>
+      <div id="report-results"><div class="spinner">Loading…</div></div>
+    `,
+  );
+
+  const load = async () => {
+    const params = new URLSearchParams({
+      status: reportsState.status,
+      source: reportsState.source,
+      limit: reportsState.limit,
+      offset: reportsState.offset,
+      ...(reportsState.user_id ? { user_id: reportsState.user_id } : {}),
+    });
+    const { reports, total, counts } = await api(`/admin/reports?${params}`);
+    const tabs = $("#report-tabs");
+    const results = $("#report-results");
+    if (!results) return;
+    mount(
+      tabs,
+      [...REPORT_STATUSES, ["all", "All"]].map(
+        ([key, label]) =>
+          html`<button class="btn small ${reportsState.status === key ? "primary" : ""}" type="button" data-status="${key}">
+                        ${label}${key !== "all" ? html` <span class="muted" style="${reportsState.status === key ? "color:inherit" : ""}">${fmtNumber(counts[key])}</span>` : ""}
+                    </button>`,
+      ).concat(
+        reportsState.user_id
+          ? [html`<button class="btn small ghost" type="button" data-clear-user>Only reports against <code>${reportsState.user_id}</code>, show everyone</button>`]
+          : [],
+      ),
+    );
+    $("[data-clear-user]", tabs)?.addEventListener("click", () => {
+      reportsState.user_id = undefined;
+      reportsState.offset = 0;
+      load();
+    });
+    mount(
+      results,
+      reports.length
+        ? html`
+                      <div class="table-wrap">
+                          <table>
+                              <thead>
+                                  <tr>
+                                      <th>Report</th>
+                                      <th>Reported</th>
+                                      <th class="hide-sm">Reported By</th>
+                                      <th class="hide-sm">When</th>
+                                      <th>Status</th>
+                                  </tr>
+                              </thead>
+                              <tbody>
+                                  ${reports.map(
+                                    (r) => html`
+                                          <tr data-id="${r.id}">
+                                              <td>
+                                                  <strong>${REPORT_TYPES[r.type] ?? r.type}</strong>
+                                                  <div class="muted">${r.reason || "No reason picked"}</div>
+                                              </td>
+                                              <td>
+                                                  ${reportTarget(r)}
+                                                  ${r.related?.open > 1 ? html`<span class="badge warn" title="${fmtNumber(r.related.open)} open reports from ${fmtNumber(r.related.reporters)} people">${fmtNumber(r.related.open)} reports</span>` : ""}
+                                              </td>
+                                              <td class="hide-sm">
+                                                  ${r.reporter ? html`<div class="ident">${avatar(r.reporter)}<span>${userName(r.reporter)}</span></div>` : html`<span class="muted" title="Automated report; no end user submitted it">Contact</span>`}
+                                              </td>
+                                              <td class="hide-sm">${fmtDate(r.created_at)}</td>
+                                              <td><span class="badge ${reportStatus(r.status)[2]}">${reportStatus(r.status)[1]}</span></td>
+                                          </tr>
+                                      `,
+                                  )}
+                              </tbody>
+                          </table>
+                      </div>
+                      ${pager(total, reportsState)}
+                  `
+        : html`<div class="card empty">${reportsState.status === "open" ? "No open reports. Reports people send from the client show up here." : "No reports here."}</div>`,
+    );
+    for (const btn of $$("[data-status]", tabs))
+      btn.addEventListener("click", () => {
+        reportsState.status = btn.dataset.status;
+        reportsState.offset = 0;
+        load();
+      });
+    for (const row of $$("tbody tr", results))
+      row.addEventListener("click", () =>
+        openReport(
+          reports.find((r) => r.id === row.dataset.id),
+          load,
+        ),
+      );
+    bindPager(results, total, reportsState, load);
+  };
+  const source = $("#report-source", view);
+  source.value = reportsState.source;
+  source.addEventListener("change", () => {
+    reportsState.source = source.value;
+    reportsState.offset = 0;
+    load();
+  });
+  await load();
+}
+
+const AI_CATEGORIES = [
+  ["hate", "Hate"],
+  ["harassment", "Harassment"],
+  ["threat", "Threats"],
+  ["sexual_minors", "Sexual content with minors"],
+  ["sexual_explicit", "Explicit sexual content"],
+  ["graphic_violence", "Graphic violence"],
+  ["doxxing", "Doxxing"],
+  ["scam", "Scams"],
+  ["illegal_activity", "Illegal activity"],
+  ["self_harm", "Self-harm"],
+  ["spam", "Spam"],
+];
+const aiCategoryName = (key) => AI_CATEGORIES.find(([k]) => k === key)?.[1] ?? key;
+const aiStat = (label, value) => html`<div class="card stat"><div class="muted">${label}</div><div class="value">${value}</div></div>`;
+const aiPage = { q: "", offset: 0, limit: 10, days: 7, guild: null };
+
+async function renderAiModeration(view) {
+  mount(view, html`
+    <div class="page-head">
+      <div>
+        <h1>AI Moderation</h1>
+        <p class="muted">Scan health, results, per-server switches and the rules the AI follows. AI flags are advisory; a human reviews before content is removed.</p>
+      </div>
+    </div>
+    <div class="card stack ai-moderation-panel" id="ai-moderation-status"><span class="muted">Loading AI moderation status…</span></div>
+    <div class="card stack ai-moderation-panel" id="ai-stats"></div>
+    <div class="card stack ai-moderation-panel" id="ai-servers"></div>
+    <div class="card stack ai-moderation-panel" id="ai-scan"></div>
+    <div class="card stack ai-moderation-panel" id="ai-settings"></div>
+    <div class="card stack ai-moderation-panel" id="ai-test"></div>
+  `);
+  const load = async () => {
+    const ai = await api("/admin/ai-moderation").catch(() => null);
+    renderAiModerationStatus(ai, load);
+  };
+  await Promise.all([load(), loadAiStats(), loadAiServers(), loadAiSettings()]);
+  renderAiScan();
+}
+
+async function loadAiStats() {
+  const target = $("#ai-stats");
+  if (!target) return;
+  const stats = await api(`/admin/ai-moderation/stats?days=${aiPage.days}`).catch(() => null);
+  if (!stats) return mount(target, html`<span class="muted">Results could not be loaded.</span>`);
+  const rate = stats.false_positive_rate == null ? "—" : `${Math.round(stats.false_positive_rate * 100)}%`;
+  const rows = Object.entries(stats.categories).sort((x, y) => y[1].open + y[1].resolved + y[1].dismissed - (x[1].open + x[1].resolved + x[1].dismissed));
+  mount(target, html`
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h3>Results</h3>
+      <label>Period<select id="ai-days">${[1, 3, 7, 30].map((d) => html`<option value="${d}" ${d === aiPage.days ? raw("selected") : ""}>Last ${d === 1 ? "24 hours" : `${d} days`}</option>`)}</select></label>
+    </div>
+    <div class="stats">
+      ${aiStat("Scanned", fmtNumber(stats.scanned))} ${aiStat("Flagged", fmtNumber(stats.flagged))} ${aiStat("Waiting for review", fmtNumber(stats.open))} ${aiStat("Removed by staff", fmtNumber(stats.resolved))} ${aiStat("Dismissed as wrong", fmtNumber(stats.dismissed))} ${aiStat("False positive rate", rate)}
+    </div>
+    <p class="muted">The false positive rate is dismissed flags out of flags staff decided. ${aiPage.days > 7 ? stats.scanned_note + "." : ""}</p>
+    ${rows.length ? html`<div class="table-wrap"><table><thead><tr><th>Category</th><th>Waiting</th><th>Removed</th><th>Dismissed</th></tr></thead><tbody>
+      ${rows.map(([key, c]) => html`<tr><td>${aiCategoryName(key)}</td><td>${fmtNumber(c.open)}</td><td>${fmtNumber(c.resolved)}</td><td>${fmtNumber(c.dismissed)}</td></tr>`)}
+    </tbody></table></div>` : html`<p class="muted">No flags in this period.</p>`}
+  `);
+  $("#ai-days", target).addEventListener("change", (event) => {
+    aiPage.days = Number(event.currentTarget.value);
+    loadAiStats();
+  });
+}
+
+async function loadAiServers() {
+  const target = $("#ai-servers");
+  if (!target) return;
+  const params = new URLSearchParams({ q: aiPage.q, offset: aiPage.offset, limit: aiPage.limit });
+  const data = await api(`/admin/ai-moderation/guilds?${params}`).catch(() => null);
+  const canToggle = !!state.overview.access.moderate;
+  if (!data) return mount(target, html`<span class="muted">Servers could not be loaded.</span>`);
+  mount(target, html`
+    <div class="row" style="justify-content:space-between;align-items:end">
+      <div><h3>Servers</h3><p class="muted">Scanning is on for every server unless you switch it off. Nothing is scanned in private messages.</p></div>
+      <label>Find a server<input id="ai-server-search" type="search" placeholder="Name or ID" value="${aiPage.q}" /></label>
+    </div>
+    ${data.guilds.length ? html`<div class="list">${data.guilds.map((g) => html`
+      <div class="list-item" data-guild="${g.id}">
+        <span class="ident">${guildIcon(g)}<span><strong>${g.name ?? g.id}</strong><span class="muted"> ${g.id}</span></span></span>
+        <span class="grow"></span>
+        ${g.open_flags ? html`<span class="badge warn">${fmtNumber(g.open_flags)} open</span>` : ""}
+        <button class="btn small ${aiPage.guild?.id === g.id ? "primary" : ""}" type="button" data-pick="${g.id}">Choose to scan</button>
+        <label class="toggle"><input type="checkbox" data-switch="${g.id}" ${g.enabled ? raw("checked") : ""} ${canToggle ? "" : raw("disabled")} /><span>${g.enabled ? "Scanning" : "Off"}</span></label>
+      </div>`)}</div>` : html`<p class="muted">No servers match.</p>`}
+    ${pager(data.total, aiPage)}
+  `);
+  $("#ai-server-search", target).addEventListener("input", debounce((event) => {
+    aiPage.q = event.target.value.trim();
+    aiPage.offset = 0;
+    loadAiServers();
+  }, 300));
+  for (const box of $$("[data-switch]", target))
+    box.addEventListener("change", async (event) => {
+      const enabled = event.currentTarget.checked;
+      const done = await act(event.currentTarget, () => api(`/admin/ai-moderation/guilds/${box.dataset.switch}`, { method: "PUT", body: { enabled } }), enabled ? "Scanning is on for this server" : "Scanning is off for this server");
+      if (done === undefined) event.currentTarget.checked = !enabled;
+      else event.currentTarget.nextElementSibling.textContent = enabled ? "Scanning" : "Off";
+    });
+  for (const button of $$("[data-pick]", target))
+    button.addEventListener("click", () => {
+      const g = data.guilds.find((x) => x.id === button.dataset.pick);
+      aiPage.guild = { id: g.id, name: g.name ?? g.id, enabled: g.enabled };
+      loadAiServers();
+      renderAiScan();
+    });
+  bindPager(target, data.total, aiPage, loadAiServers);
+}
+
+async function renderAiScan() {
+  const target = $("#ai-scan");
+  if (!target) return;
+  const access = state.overview.access;
+  if (!(access.manage_users && access.guilds)) return mount(target, html`<h3>Scan old messages</h3><p class="muted">Scanning a server's history needs the manage users and manage servers rights.</p>`);
+  const guild = aiPage.guild;
+  if (!guild) return mount(target, html`<h3>Scan old messages</h3><p class="muted">Choose a server in the list above, then pick what to scan.</p>`);
+  const channels = await api(`/admin/ai-moderation/guilds/${guild.id}/channels`).catch(() => []);
+  mount(target, html`
+    <h3>Scan old messages in ${guild.name}</h3>
+    <p class="muted">Newest messages first. Staff, bots and listed accounts are skipped, and so are encrypted messages. Preview shows what would be scanned before anything is queued.</p>
+    <div class="row" style="gap:12px;align-items:end;flex-wrap:wrap">
+      <label>Where<select id="ai-scan-channel"><option value="">Every channel</option>${channels.map((c) => html`<option value="${c.id}">#${c.name}</option>`)}</select></label>
+      <label>How many<select id="ai-scan-limit">${[50, 100, 250, 500].map((n) => html`<option value="${n}" ${n === 100 ? raw("selected") : ""}>Latest ${n}</option>`)}</select></label>
+      <label>From<select id="ai-scan-since"><option value="">Any time</option><option value="1">Last hour</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option></select></label>
+      <button class="btn small" type="button" id="ai-scan-preview">Preview</button>
+      <button class="btn small primary" type="button" id="ai-scan-go" disabled>Scan</button>
+    </div>
+    <p id="ai-scan-result" class="muted"></p>
+  `);
+  const body = () => ({ guild_id: guild.id, channel_id: $("#ai-scan-channel", target).value || undefined, limit: Number($("#ai-scan-limit", target).value), since_hours: $("#ai-scan-since", target).value || undefined });
+  const describe = (r) => {
+    const skipped = Object.entries(r.exempt ?? {}).map(([k, n]) => `${fmtNumber(n)} ${{ staff: "from staff", bot: "from bots", server_owner: "from server owners", allowed_user: "from listed accounts" }[k] ?? k}`);
+    return `${fmtNumber(r.eligible)} of ${fmtNumber(r.examined)} messages would be scanned${skipped.length ? `; skipped ${skipped.join(", ")}` : ""}${r.unscannable ? `; ${fmtNumber(r.unscannable)} empty or encrypted` : ""}.${r.enabled === false ? " Scanning is switched off for this server." : ""}`;
+  };
+  const resultBox = $("#ai-scan-result", target);
+  for (const id of ["#ai-scan-channel", "#ai-scan-limit", "#ai-scan-since"])
+    $(id, target).addEventListener("change", () => {
+      $("#ai-scan-go", target).disabled = true;
+      resultBox.textContent = "";
+    });
+  $("#ai-scan-preview", target).addEventListener("click", async (event) => {
+    const r = await act(event.currentTarget, () => api("/admin/ai-moderation/scan-preview", { method: "POST", body: body() }));
+    if (!r) return;
+    resultBox.textContent = describe(r);
+    $("#ai-scan-go", target).disabled = !r.eligible || r.enabled === false;
+  });
+  $("#ai-scan-go", target).addEventListener("click", async (event) => {
+    const r = await act(event.currentTarget, () => api("/admin/ai-moderation/scan-recent", { method: "POST", body: body() }), "Messages queued; results appear as scans finish");
+    if (r) {
+      resultBox.textContent = `Queued ${fmtNumber(r.eligible)} messages.`;
+      event.currentTarget.disabled = true;
+    }
+  });
+}
+
+async function loadAiSettings() {
+  const target = $("#ai-settings");
+  const test = $("#ai-test");
+  if (!target) return;
+  const settings = await api("/admin/ai-moderation/settings").catch(() => null);
+  if (!settings) return mount(target, html`<span class="muted">Settings could not be loaded.</span>`);
+  const canEdit = !!state.overview.access.manage_users;
+  const dis = canEdit ? "" : raw("disabled");
+  mount(target, html`
+    <h3>Rules and exemptions</h3>
+    <label class="toggle"><input type="checkbox" id="ai-exempt-staff" ${settings.exemptStaff ? raw("checked") : ""} ${dis} /><span>Never scan staff<span class="hint">Accounts with an instance staff role or a staff right. Checked when the scan runs, so new staff are skipped at once.</span></span></label>
+    <label class="toggle"><input type="checkbox" id="ai-exempt-bots" ${settings.exemptBots ? raw("checked") : ""} ${dis} /><span>Never scan bots and apps<span class="hint">Activities and apps that post for people.</span></span></label>
+    <label class="toggle"><input type="checkbox" id="ai-exempt-owners" ${settings.exemptServerOwners ? raw("checked") : ""} ${dis} /><span>Never scan server owners<span class="hint">Owners of the server the message is in. Off by default.</span></span></label>
+    <label class="toggle"><input type="checkbox" id="ai-mask" ${settings.maskMemberNames ? raw("checked") : ""} ${dis} /><span>Hide member names from the AI<span class="hint">A member's username, display name or nickname in a message is replaced by [name] before the AI reads it, so a name can't be taken for a slur.</span></span></label>
+    <label>Also never scan these accounts<span class="hint">User IDs, one per line.</span><textarea id="ai-exempt-ids" rows="3" ${dis}>${settings.exemptUserIds.join("\n")}</textarea></label>
+    <label>Safe words<span class="hint">One per line. Names, game terms and in-jokes the AI keeps misreading. Hidden like member names. Whole words only.</span><textarea id="ai-safe-terms" rows="4" ${dis}>${settings.safeTerms.join("\n")}</textarea></label>
+    <h4>How sure the AI must be</h4>
+    <p class="muted">A flag below its number is dropped and never becomes a report. Threats, minors and the other serious categories keep a low bar. Raise a number if a category flags too much.</p>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <label>Everything else (%)<input type="number" min="0" max="100" id="ai-min" value="${Math.round(settings.minConfidence * 100)}" ${dis} /></label>
+      ${AI_CATEGORIES.map(([key, name]) => html`<label>${name} (%)<input type="number" min="0" max="100" data-ai-cat="${key}" placeholder="${Math.round(settings.minConfidence * 100)}" value="${settings.categoryConfidence[key] != null ? Math.round(settings.categoryConfidence[key] * 100) : ""}" ${dis} /></label>`)}
+    </div>
+    ${canEdit ? html`<div class="row"><button class="btn primary" type="button" id="ai-settings-save">Save rules</button></div>` : html`<p class="muted">You can read these rules. Changing them needs the manage users right.</p>`}
+  `);
+  $("#ai-settings-save", target)?.addEventListener("click", async (event) => {
+    const categoryConfidence = {};
+    for (const input of $$("[data-ai-cat]", target)) if (input.value !== "") categoryConfidence[input.dataset.aiCat] = Math.min(100, Math.max(0, Number(input.value))) / 100;
+    const lines = (id) => $(id, target).value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+    const saved = await act(event.currentTarget, () => api("/admin/ai-moderation/settings", {
+      method: "PUT",
+      body: {
+        exemptStaff: $("#ai-exempt-staff", target).checked,
+        exemptBots: $("#ai-exempt-bots", target).checked,
+        exemptServerOwners: $("#ai-exempt-owners", target).checked,
+        maskMemberNames: $("#ai-mask", target).checked,
+        exemptUserIds: lines("#ai-exempt-ids"),
+        safeTerms: lines("#ai-safe-terms"),
+        minConfidence: Math.min(100, Math.max(0, Number($("#ai-min", target).value))) / 100,
+        categoryConfidence,
+      },
+    }), "AI moderation rules saved");
+    if (saved) await loadAiSettings();
+  });
+  if (test) renderAiTest();
+}
+
+function renderAiTest() {
+  const target = $("#ai-test");
+  if (!target) return;
+  const canTest = !!state.overview.access.moderate;
+  mount(target, html`
+    <h3>Test a message</h3>
+    <p class="muted">See what the AI would read and decide, without saving the message or creating a report. Try “greta x blackhu” with the server it was posted in to check the name is hidden.</p>
+    <label>Message<textarea id="ai-test-text" rows="3" maxlength="4000" ${canTest ? "" : raw("disabled")}></textarea></label>
+    <div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
+      <label>Server ID<span class="hint">Needed to find member names</span><input id="ai-test-guild" inputmode="numeric" value="${aiPage.guild?.id ?? ""}" ${canTest ? "" : raw("disabled")} /></label>
+      <label>Sender's user ID<span class="hint">Optional, to check exemptions</span><input id="ai-test-author" inputmode="numeric" ${canTest ? "" : raw("disabled")} /></label>
+      <label class="toggle"><input type="checkbox" id="ai-test-dry" /><span>Only show what is hidden, don't ask the AI</span></label>
+      ${canTest ? html`<button class="btn primary small" type="button" id="ai-test-run">Check</button>` : ""}
+    </div>
+    <div id="ai-test-result"></div>
+  `);
+  $("#ai-test-run", target)?.addEventListener("click", async (event) => {
+    const r = await act(event.currentTarget, () => api("/admin/ai-moderation/test", {
+      method: "POST",
+      body: { content: $("#ai-test-text", target).value, guild_id: $("#ai-test-guild", target).value.trim() || undefined, author_id: $("#ai-test-author", target).value.trim() || undefined, classify: !$("#ai-test-dry", target).checked },
+    }));
+    if (!r) return;
+    const v = r.verdict;
+    mount($("#ai-test-result", target), html`
+      <div class="card stack" style="gap:6px">
+        <span><strong>The AI would read:</strong> ${r.masked_text}</span>
+        <span class="muted">${r.masked_terms.length ? `Hidden: ${r.masked_terms.join(", ")}` : "Nothing was hidden."}</span>
+        ${r.exempt ? html`<strong>Not scanned: ${{ staff: "the sender is staff", bot: "the sender is a bot", server_owner: "the sender owns the server", allowed_user: "the sender is on the never-scan list" }[r.exempt] ?? r.exempt}.</strong>` : ""}
+        ${v ? html`<strong>${v.flagged ? `Flagged: ${v.categories.map(aiCategoryName).join(", ")}` : "Not flagged"} · ${Math.round(v.confidence * 100)}% sure</strong><span>${v.reason}</span>` : ""}
+        ${r.model_verdict && v && r.model_verdict.flagged !== v.flagged ? html`<span class="muted">The AI itself flagged it (${r.model_verdict.categories.map(aiCategoryName).join(", ")}), but the confidence rules dropped the flag.</span>` : ""}
+      </div>`);
+  });
+}
+
+const AI_SKIP_LABELS = {
+  not_configured: "AI moderation was off",
+  scanning_off: "scanning switched off for that server",
+  exempt: "author is staff, a bot or on the allow list",
+  encrypted_or_ephemeral: "encrypted or ephemeral",
+  empty: "no text or attachments",
+  already_reported: "already reported",
+};
+
+function aiActivityBlock(activity) {
+  if (!activity) return "";
+  const skipped = Object.entries(activity.skipped ?? {}).filter(([, count]) => count > 0);
+  const hints = [];
+  if ((activity.skipped?.exempt ?? 0) > 0 && !activity.queued)
+    hints.push("Every message so far came from an exempt account. Staff are not scanned by default: test with a normal account, or turn off “Never scan staff” below.");
+  if (activity.belowThreshold > 0 && !activity.flagged)
+    hints.push(`${fmtNumber(activity.belowThreshold)} message(s) were flagged by the AI but below your confidence thresholds. Lower the thresholds below if real problems are being missed.`);
+  if (activity.failed > 0 && !activity.scanned)
+    hints.push("Every scan failed. Check the API key, the model name and the server log lines starting with [AI Moderation].");
+  return html`
+    <div class="ai-activity">
+      <p><strong>Since ${fmtDate(activity.since)}:</strong> ${fmtNumber(activity.queued)} queued · ${fmtNumber(activity.scanned)} scanned · ${fmtNumber(activity.flagged)} reported · ${fmtNumber(activity.belowThreshold)} below threshold · ${fmtNumber(activity.failed)} failed</p>
+      ${skipped.length ? html`<p class="muted">Not scanned: ${skipped.map(([key, count]) => `${fmtNumber(count)} ${AI_SKIP_LABELS[key] ?? key}`).join(" · ")}</p>` : ""}
+      ${activity.lastScanAt ? html`<p class="muted">Last scan ${fmtDate(activity.lastScanAt)}${activity.lastFlagAt ? ` · last report ${fmtDate(activity.lastFlagAt)}` : ""}</p>` : ""}
+      ${activity.lastError ? html`<p class="muted">Last error: <code>${activity.lastError}</code></p>` : ""}
+      ${hints.map((hint) => html`<p class="callout">${hint}</p>`)}
+    </div>`;
+}
+
+function renderAiModerationStatus(ai, reload) {
+  const target = $("#ai-moderation-status");
+  if (!target) return;
+  if (!ai) return mount(target, html`<span class="muted">AI scan status could not be loaded.</span>`);
+  mount(target, html`
+    <h3>AI moderation · ${ai.configured ? "Active" : "Not configured"}</h3>
+    <p>${ai.provider || "AI provider"} · ${ai.model || "selected model"}. Hungarian, English and other languages. Human review before removal.</p>
+    ${!ai.configured ? html`<p class="muted">Set AI_MODERATION_ENABLED=true, select AI_MODERATION_PROVIDER=groq or gemini and add the matching API key to the server environment, then recreate the server container.</p>` : ""}
+    <p>Queued: ${fmtNumber(ai.counts?.pending ?? 0)} · Scanning: ${fmtNumber(ai.counts?.running ?? 0)} · Failed: ${fmtNumber(ai.counts?.failed ?? 0)}</p>
+    ${aiActivityBlock(ai.activity)}
+    <p class="muted">Scans server messages and edits. Text and supported images are sent to the selected AI provider. Unsupported media needs manual review. Private and encrypted messages are excluded.</p>
+    <div class="row"><button class="btn small" type="button" id="ai-refresh">Refresh</button></div>
+    ${(ai.failures ?? []).length ? html`<div class="list">${(ai.failures ?? []).map((job) => html`<div class="list-item"><span class="grow">Message ${job.message_id} · ${job.error_code} (${job.attempts} attempts)</span>${state.overview.access.moderate ? html`<button class="btn small" type="button" data-ai-retry="${job.id}" ${!ai.configured ? "disabled" : ""}>Retry</button>` : ""}</div>`)}</div>` : html`<p class="muted">No failed scans are waiting for attention.</p>`}
+  `);
+  $("#ai-refresh", target)?.addEventListener("click", reload);
+  for (const button of $$("[data-ai-retry]", target)) button.addEventListener("click", async () => {
+    await act(button, () => api(`/admin/ai-moderation/retry/${button.dataset.aiRetry}`, { method: "POST" }), "Scan queued again");
+    await reload();
+  });
+}
+
+const reportTarget = (r) => {
+  if (r.reported_user)
+    return html`<div class="ident">${avatar(r.reported_user)}<span>${userName(r.reported_user)}</span></div>`;
+  if (r.guild)
+    return html`<div class="ident">${guildIcon(r.guild)}<span>${r.guild.name ?? r.guild.id}</span></div>`;
+  if (r.application_id)
+    return html`<span class="muted">App <code>${r.application_id}</code></span>`;
+  if (r.elements?.target)
+    return html`<span>${r.elements.target}</span> <span class="muted">(not an account)</span>`;
+  return html`
+    <span class="muted">—</span>
+  `;
+};
+
+function openReport(r, reload) {
+  const access = state.overview.access;
+  const snap = r.snapshot ?? {};
+  const answers = Object.entries(r.elements ?? {}).filter(([, v]) =>
+    Array.isArray(v) ? v.length : v,
+  );
+  const isImage = (a) =>
+    /^image\//.test(a.content_type ?? "") || /\.(png|jpe?g|gif|webp|avif)$/i.test(a.filename);
+  const images = (snap.attachments ?? []).filter(isImage);
+  const files = (snap.attachments ?? []).filter((a) => !isImage(a));
+  const lastReason = r.reason ? r.reason.split(" › ").pop() : "";
+  const body = openDrawer(
+    `${REPORT_TYPES[r.type] ?? r.type} report`,
+    html`
+            <div class="row" style="justify-content:space-between">
+                <div>
+                    <h2>${r.reason || "No reason picked"}</h2>
+                    <span class="muted">Reported ${fmtDate(r.created_at)}</span>
+                </div>
+                <span class="badge ${reportStatus(r.status)[2]}" style="font-size:12px;padding:3px 10px"><span class="dot"></span>${reportStatus(r.status)[1]}</span>
+            </div>
+
+            ${r.type === "ai_message" ? html`<div class="card stack">
+              <h3>AI assessment · review required</h3>
+              <p>${r.elements?.explanation ?? "No explanation returned"}</p>
+              <span class="muted">Language: ${r.elements?.language ?? "und"} · Categories: ${(r.elements?.categories ?? []).join(", ")} · Confidence: ${r.elements?.confidence ?? "unknown"}</span>
+              <span class="muted">Provider: ${r.elements?.provider} · Model: ${r.elements?.model} · Images scanned: ${r.elements?.images_scanned ?? "0"} · Unscanned media: ${r.elements?.unscanned_media ?? "0"}</span>
+              <span class="muted">Confidence is a model estimate. Unscanned media and provider blocks require manual review and do not confirm a violation.</span>
+              ${access.moderate ? html`<div class="row" style="gap:8px;align-items:end"><label class="grow">Misread a name or word? Mark it safe<input id="ai-safe-term" maxlength="64" placeholder="e.g. blackhu" /></label><button class="btn small" type="button" id="ai-safe-term-add">Mark safe</button></div>` : ""}
+            </div>` : ""}
+            ${
+              snap.content !== undefined
+                ? html`<div class="card stack" style="gap:8px">
+                          <div class="row" style="justify-content:space-between">
+                              <h3 style="margin:0">${r.type === "widget" ? `Reported widget${snap.name ? `: ${snap.name}` : ""}` : "Reported message"}</h3>
+                              ${
+                                r.type === "widget"
+                                  ? ""
+                                  : r.message_exists
+                                    ? html`
+                                        <span class="badge">Still posted</span>
+                                      `
+                                    : html`
+                                        <span class="badge danger">Deleted</span>
+                                      `
+                              }
+                          </div>
+                          ${
+                            snap.author
+                              ? html`<div class="ident">
+                                        ${avatar(snap.author)}
+                                        <div><strong>${userName(snap.author)}</strong><span class="muted">${fmtDate(snap.sent_at)}</span></div>
+                                    </div>`
+                              : ""
+                          }
+                          <p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">${
+                            snap.content ||
+                            html`
+                              <span class="muted">No text</span>
+                            `
+                          }</p>
+                          ${
+                            images.length
+                              ? html`<div class="report-attachments">
+                                        ${images.map((a) => html`<a href="${a.url}" target="_blank" rel="noopener"><img src="${a.url}" alt="Attachment ${a.filename}" loading="lazy" /></a>`)}
+                                    </div>`
+                              : ""
+                          }
+                          ${
+                            files.length
+                              ? html`<div class="list">
+                                        ${files.map((a) => html`<div class="list-item"><a href="${a.url}" target="_blank" rel="noopener" class="grow">${a.filename}</a><span class="muted">${a.content_type ?? ""}</span></div>`)}
+                                    </div>`
+                              : ""
+                          }
+                          ${snap.embeds ? html`<span class="muted">${fmtNumber(snap.embeds)} ${snap.embeds === 1 ? "embed" : "embeds"} not shown</span>` : ""}
+                          <span class="muted">This is how the message looked when it was reported.</span>
+                      </div>`
+                : ""
+            }
+
+            ${
+              r.related?.open > 1
+                ? html`<div class="card"><strong>${fmtNumber(r.related.open)} open reports</strong> <span class="muted">from ${fmtNumber(r.related.reporters)} ${r.related.reporters === 1 ? "person" : "different people"} about this ${r.related.scope === "message" ? "message" : "user"}.</span></div>`
+                : ""
+            }
+
+            ${
+              snap.context?.length
+                ? html`<details class="card report-context" open>
+                          <summary><h3 style="display:inline">Conversation around it</h3> <span class="muted">${fmtNumber(snap.context.length)} messages, saved when it was reported</span></summary>
+                          <div class="report-context-list">
+                              ${[...snap.context.filter((m) => !m.after), { reported: true }, ...snap.context.filter((m) => m.after)].map((m) =>
+                                m.reported
+                                  ? html`<div class="report-context-item reported">
+                                            <strong>${snap.author ? userName(snap.author) : "Reported message"}</strong>
+                                            <span class="muted">Reported message</span>
+                                            <p>${snap.content || html`<span class="muted">No text</span>`}</p>
+                                        </div>`
+                                  : html`<div class="report-context-item ${m.author?.id === r.reported_user?.id ? "same-author" : ""}">
+                                            <strong>${m.author ? userName(m.author) : "Unknown"}</strong>
+                                            <span class="muted">${fmtDate(m.sent_at)}</span>
+                                            ${m.encrypted && !m.encrypted.verified ? html`<span class="badge">Encrypted, not shared</span>` : ""}
+                                            <p>${
+                                              m.content ||
+                                              html`<span class="muted">${m.encrypted && !m.encrypted.verified ? "The reporter couldn't read this one" : m.type && m.type !== 0 && m.type !== 19 ? "System message" : "No text"}</span>`
+                                            }</p>
+                                            ${m.files || m.embeds ? html`<span class="muted">${[m.files ? `${fmtNumber(m.files)} ${m.files === 1 ? "file" : "files"}` : "", m.embeds ? `${fmtNumber(m.embeds)} ${m.embeds === 1 ? "embed" : "embeds"}` : ""].filter(Boolean).join(", ")}</span>` : ""}
+                                        </div>`,
+                              )}
+                          </div>
+                      </details>`
+                : ""
+            }
+
+            <div class="card">
+                <div class="list">
+                    ${
+                      r.reported_user
+                        ? html`<div class="list-item">
+                                  <span class="grow muted">Reported user</span>
+                                  <span class="ident">${avatar(r.reported_user)}<span>${userName(r.reported_user)}</span></span>
+                                  ${
+                                    r.reported_user.disabled
+                                      ? html`
+                                          <span class="badge danger">Disabled</span>
+                                        `
+                                      : ""
+                                  }
+                                  ${access.users ? html`<button class="btn small ghost" type="button" data-open-user="${r.reported_user.id}">Open</button>` : ""}
+                              </div>`
+                        : ""
+                    }
+                    ${
+                      r.guild
+                        ? html`<div class="list-item">
+                                  <span class="grow muted">Server</span>
+                                  <span class="ident">${guildIcon(r.guild)}<span>${r.guild.name ?? r.guild.id}</span></span>
+                                  ${access.guilds && r.guild.name ? html`<button class="btn small ghost" type="button" data-open-guild="${r.guild.id}">Open</button>` : ""}
+                              </div>`
+                        : ""
+                    }
+                    ${
+                      r.channel
+                        ? html`<div class="list-item"><span class="grow muted">Channel</span><span>${(() => {
+                            const people = (r.channel.recipients ?? []).map(userName);
+                            const listed = people.length > 4 ? `${people.slice(0, 4).join(", ")} and ${people.length - 4} more` : people.join(", ").replace(/, ([^,]*)$/, " and $1");
+                            if (r.channel.type === 1) return people.length ? `DM between ${listed}` : "DM";
+                            if (r.channel.type === 3) return r.channel.name || (people.length ? `Group DM with ${listed}` : "Group DM");
+                            return r.channel.name ? `#${r.channel.name}` : html`<code>${r.channel.id}</code>`;
+                          })()}</span></div>`
+                        : ""
+                    }
+                    ${
+                      r.reported_user_history
+                        ? html`<div class="list-item">
+                                  <span class="grow muted">Their history</span>
+                                  <span style="text-align:right">
+                                      ${r.reported_user_history.created_at ? html`Joined ${fmtDate(r.reported_user_history.created_at)}<br />` : ""}
+                                      ${fmtNumber(r.reported_user_history.violations.active)} active of ${fmtNumber(r.reported_user_history.violations.total)} ${r.reported_user_history.violations.total === 1 ? "violation" : "violations"}<br />
+                                      Reported ${fmtNumber(r.reported_user_history.reports.open + r.reported_user_history.reports.resolved + r.reported_user_history.reports.dismissed)} times, ${fmtNumber(r.reported_user_history.reports.resolved)} upheld
+                                  </span>
+                                  ${access.reports ? html`<button class="btn small ghost" type="button" data-filter-user="${r.reported_user.id}">All reports</button>` : ""}
+                              </div>`
+                        : ""
+                    }
+                    ${r.application_id ? html`<div class="list-item"><span class="grow muted">App</span><code>${r.application_id}</code></div>` : ""}
+                    ${r.guild_scheduled_event_id ? html`<div class="list-item"><span class="grow muted">Event</span><code>${r.guild_scheduled_event_id}</code></div>` : ""}
+                    <div class="list-item">
+                        <span class="grow muted">Reported by</span>
+                        ${r.reporter ? html`<span class="ident">${avatar(r.reporter)}<span>${userName(r.reporter)}</span></span>` : html`<span class="muted" title="Automated report; no end user submitted it">Contact</span>`}
+                        ${r.reporter && access.users ? html`<button class="btn small ghost" type="button" data-open-user="${r.reporter.id}">Open</button>` : ""}
+                    </div>
+                    ${
+                      r.reporter_record
+                        ? html`<div class="list-item">
+                                  <span class="grow muted">Their past reports</span>
+                                  <span>${fmtNumber(r.reporter_record.resolved)} upheld, ${fmtNumber(r.reporter_record.dismissed)} dismissed, ${fmtNumber(r.reporter_record.open)} open</span>
+                                  ${r.reporter_record.dismissed >= 5 && r.reporter_record.dismissed > r.reporter_record.resolved * 3 ? html`<span class="badge warn">Mostly dismissed</span>` : ""}
+                              </div>`
+                        : ""
+                    }
+                    ${answers.map(
+                      ([key, value]) =>
+                        html`<div class="list-item">
+                                <span class="grow muted">${key.replace(/_/g, " ")}</span
+                                ><span style="white-space:pre-wrap;text-align:right">${Array.isArray(value) ? value.join(", ") : value}</span>
+                            </div>`,
+                    )}
+                </div>
+            </div>
+
+            ${
+              r.status !== "open"
+                ? html`<div class="card">
+                          <div class="list">
+                              <div class="list-item">
+                                  <span class="grow muted">${reportStatus(r.status)[1]} by</span><span>${r.resolved_by ? userName(r.resolved_by) : "—"}</span>
+                              </div>
+                              <div class="list-item"><span class="grow muted">On</span><span>${fmtDate(r.resolved_at)}</span></div>
+                              ${r.resolution_note ? html`<div class="list-item"><span class="grow muted">Note</span><span style="white-space:pre-wrap">${r.resolution_note}</span></div>` : ""}
+                              ${r.violation_id ? html`<div class="list-item"><span class="grow muted">Violation</span><code>${r.violation_id}</code></div>` : ""}
+                          </div>
+                      </div>`
+                : ""
+            }
+            ${
+              r.status === "open" && r.reported_user && access.moderate
+                ? html`<form id="report-violation" class="card stack">
+                          <h3>Issue a violation</h3>
+                          <label
+                              >Type<select name="classification_type">
+                                  ${options(VIOLATION_TYPES, guessViolationType(r.reason))}
+                              </select></label
+                          >
+                          <label
+                              >Message to the user<span class="hint"
+                                  >Shown on their Account Standing page${snap.content !== undefined ? ", with the reported message attached" : ""}.</span
+                              ><textarea name="description" required maxlength="2000">${lastReason ? `Reported for: ${lastReason}` : ""}</textarea>
+                          </label>
+                          <div class="stack">
+                              <span class="muted">Actions taken</span>
+                              <div class="checks">
+                                  ${VIOLATION_ACTIONS.map(
+                                    ([id, label]) =>
+                                      html`<label class="toggle"
+                                              ><input type="checkbox" name="action" value="${id}" ${id === 4 ? raw("checked") : ""} /><span>${label}</span></label
+                                          >`,
+                                  )}
+                              </div>
+                          </div>
+                          <label
+                              >Counts against them for<select name="duration">
+                                  ${options(VIOLATION_DURATIONS, 90)}
+                              </select></label
+                          >
+                          <div class="form-actions">
+                              <button class="btn danger" type="submit">Issue violation</button>
+                          </div>
+                      </form>`
+                : ""
+            }
+
+            ${
+              access.moderate
+                ? html`<form id="report-form" class="card stack">
+                <h3>${r.status === "open" ? "Close this report" : "Change the outcome"}</h3>
+                <label>Note<span class="hint">For staff only. The reporter isn't told.</span><textarea name="note" maxlength="2000">${r.resolution_note ?? ""}</textarea></label>
+                ${
+                  r.message_exists && access.messages
+                    ? html`
+                        <label class="toggle"
+                          ><input type="checkbox" name="delete_message" /><span
+                            >Delete the reported message<span class="hint">Removes it for everyone.</span></span
+                          ></label
+                        >
+                      `
+                    : ""
+                }
+                ${
+                  r.related?.open > 1
+                    ? html`
+                        <label class="toggle"
+                          ><input type="checkbox" name="include_related" checked /><span
+                            >Apply to all ${fmtNumber(r.related.open)} open reports<span class="hint">Every open report on this ${r.related.scope === "message" ? "message" : "user"} gets the same outcome and note.</span></span
+                          ></label
+                        >
+                      `
+                    : ""
+                }
+                <div class="form-actions">
+                    ${
+                      r.status !== "open"
+                        ? html`
+                            <button class="btn" type="submit" value="open">Reopen</button>
+                          `
+                        : ""
+                    }
+                    ${
+                      r.status !== "dismissed"
+                        ? html`
+                            <button class="btn" type="submit" value="dismissed">Dismiss</button>
+                          `
+                        : ""
+                    }
+                    ${
+                      r.status !== "resolved"
+                        ? html`
+                            <button class="btn primary" type="submit" value="resolved">Mark resolved</button>
+                          `
+                        : ""
+                    }
+                </div>
+            </form>`
+                : ""
+            }
+        `,
+  );
+  if (!body) return;
+
+  for (const btn of $$("[data-open-user]", body))
+    btn.addEventListener("click", () => openUser(btn.dataset.openUser, reload));
+  for (const btn of $$("[data-open-guild]", body))
+    btn.addEventListener("click", () => openGuild(btn.dataset.openGuild, reload));
+  const reportedInContext = $(".report-context-item.reported", body);
+  if (reportedInContext) reportedInContext.parentElement.scrollTop = reportedInContext.offsetTop - reportedInContext.parentElement.offsetTop - 120;
+  for (const btn of $$("[data-filter-user]", body))
+    btn.addEventListener("click", () => {
+      reportsState.status = "all";
+      reportsState.user_id = btn.dataset.filterUser;
+      reportsState.offset = 0;
+      closeDrawer();
+      location.hash = "#/reports";
+      reload?.();
+    });
+
+  $("#ai-safe-term-add", body)?.addEventListener("click", async (e) => {
+    const term = $("#ai-safe-term", body).value.trim();
+    if (!term) return toast("Type the word to mark safe", "error");
+    const done = await act(e.currentTarget, () => api("/admin/ai-moderation/safe-terms", { method: "POST", body: { term } }), `"${term}" is hidden from the AI from now on`);
+    if (done) $("#ai-safe-term", body).value = "";
+  });
+  $("#report-violation", body)?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const payload = {
+      classification_type: Number(form.classification_type.value),
+      description: form.description.value,
+      actions: $$("input[name=action]:checked", form).map((x) => ({
+        action_type: Number(x.value),
+      })),
+      expires_in_days: form.duration.value ? Number(form.duration.value) : null,
+    };
+    const next = await act(
+      $("button[type=submit]", form),
+      () => api(`/admin/reports/${r.id}/violation`, { method: "POST", body: payload }),
+      "Violation issued",
+    );
+    if (next) {
+      reload?.();
+      refreshOverviewCounts();
+      openReport(next, reload);
+    }
+  });
+
+  $("#report-form", body)?.addEventListener("submit", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    e.preventDefault();
+    const form = e.currentTarget;
+    const status = e.submitter?.value ?? "resolved";
+    const deleting = !!form.delete_message?.checked;
+    if (deleting && !(await confirmAction("Delete the reported message for everyone?"))) return;
+    const next = await act(
+      confirmSubmitter,
+      () =>
+        api(`/admin/reports/${r.id}`, {
+          method: "PATCH",
+          body: {
+            status,
+            resolution_note: form.note.value,
+            ...(deleting ? { delete_message: true } : {}),
+            ...(form.include_related?.checked ? { include_related: true } : {}),
+          },
+        }),
+      { open: "Report reopened", dismissed: "Report dismissed", resolved: "Report resolved" }[
+        status
+      ],
+    );
+    if (next) {
+      reload?.();
+      refreshOverviewCounts();
+      openReport(next, reload);
+    }
+  });
+}
+
+async function refreshOverviewCounts() {
+  state.overview = await api("/admin").catch(() => state.overview);
+  syncNavCounts();
+}
+
+function syncNavCounts() {
+  const link = $('#nav a[data-tab="reports"]');
+  if (!link) return;
+  const open = state.overview?.counts?.open_reports ?? 0;
+  mount(
+    link,
+    html`${raw(`<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV_ICONS.reports}"/></svg>`)}<span class="nav-text">Reports</span>${open ? html`<span class="nav-count">${fmtNumber(open)}</span>` : ""}`,
+  );
+}
+
+/* ---------- announcements ---------- */
+
+function announcementProgress(announcement) {
+  const d = announcement.delivery;
+  if (!d) return "Legacy announcement: delivery progress was not recorded.";
+  return `${fmtNumber(d.delivered)} delivered · ${fmtNumber(d.queued)} queued · ${fmtNumber(d.delivering)} sending · ${fmtNumber(d.failed)} failed`;
+}
+
+async function renderAnnouncements(view) {
+  const { official, announcements } = await api("/admin/announcements");
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Announcements</h1>
+                    <p class="muted">
+                        Sent as an encrypted direct message from <strong>${official.global_name || official.username}</strong>, the instance's official system account. Recipients without encryption keys wait until their account is ready.
+                    </p>
+                </div>
+            </div>
+            <div class="stack">
+                <div class="card row" id="official-card">
+                    <div class="ident grow">
+                        ${avatar(official, "large")}
+                        <div><strong>${official.global_name || official.username}</strong><span class="muted">${userTag(official)} · official account</span></div>
+                    </div>
+                    <label class="btn small">Change picture<input id="official-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden /></label>
+                    ${
+                      official.avatar
+                        ? html`
+                            <button class="btn small" id="official-avatar-remove" type="button">Remove</button>
+                          `
+                        : ""
+                    }
+                </div>
+                <form id="announce-form" class="card stack">
+                    <h2>New announcement</h2>
+                    <label
+                        >Message<span class="hint">Markdown works: **bold**, *italics*, links, lists.</span
+                        ><textarea name="body" required maxlength="4000" rows="6" placeholder="We'll be upgrading the database at 23:00 UTC…"></textarea>
+                    </label>
+                    <label
+                        >Attachments<span class="hint">Optional. Images, videos or any other files, sent along with the message.</span><input name="files" type="file" multiple
+                    /></label>
+                    <label
+                        >Send to<select name="audience" style="max-width:320px">
+                            ${options(
+                              [
+                                ["everyone", "Everyone on the instance"],
+                                ["staff", "Staff only (admin panel access)"],
+                                ["selected", "Selected users"],
+                              ],
+                              "everyone",
+                            )}
+                        </select></label
+                    >
+                    <label id="announce-selected" hidden>Recipient user IDs<span class="hint">1–100 unique user IDs, separated by commas or spaces.</span><textarea name="recipient_ids" rows="2" placeholder="123456789012345678, 234567890123456789"></textarea></label>
+                    <p class="hint">Attachments have a combined 10 MiB limit. Delivery progress is retained across server restarts.</p>
+                    <div class="form-actions"><button class="btn primary" type="submit">Send announcement</button></div>
+                </form>
+                <div class="stack">
+                    <h2>Delivery history</h2>
+                    ${
+                      announcements.length
+                        ? announcements.map(
+                            (a) =>
+                              html`<div class="card stack" style="gap:6px" data-id="${a.id}">
+                                          <div class="row">
+                                              <span class="grow muted">${fmtDate(a.created_at)}</span>
+                                              <span class="badge">${a.audience === "staff" ? "Staff" : a.audience === "selected" ? "Selected" : "Everyone"} · ${fmtNumber(a.recipient_count)}</span>
+                                              <button class="btn danger small announcement-delete" type="button">Delete</button>
+                                          </div>
+                                          <p class="muted announcement-progress" aria-live="polite">${announcementProgress(a)}</p>
+                                          ${a.title ? html`<strong>${a.title}</strong>` : ""}
+                                          <p style="margin:0;white-space:pre-wrap">${a.body}</p>
+                                      </div>`,
+                          )
+                        : html`
+                            <div class="card empty">Nothing sent yet.</div>
+                          `
+                    }
+                </div>
+            </div>
+        `,
+  );
+
+  const currentForm = $("#announce-form", view);
+  const selectedInput = $("#announce-selected", view);
+  currentForm.audience.addEventListener("change", () => {
+    selectedInput.hidden = currentForm.audience.value !== "selected";
+    currentForm.recipient_ids.required = currentForm.audience.value === "selected";
+  });
+  const refreshProgress = async () => {
+    if (!view.isConnected || $("#announce-form", view) !== currentForm) return;
+    try {
+      const result = await api("/admin/announcements");
+      for (const entry of result.announcements) {
+        const status = $(`[data-id="${entry.id}"] .announcement-progress`, view);
+        if (status) status.textContent = announcementProgress(entry);
+      }
+    } catch {}
+    if (view.isConnected && $("#announce-form", view) === currentForm)
+      setTimeout(refreshProgress, 10_000);
+  };
+  setTimeout(refreshProgress, 10_000);
+
+  $("#announce-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const audience = form.audience.value;
+    if (
+      audience === "everyone" &&
+      !(await confirmAction("Send this announcement to every user on the instance?"))
+    )
+      return;
+    const payload = { body: form.body.value, audience };
+    if (audience === "selected")
+      payload.recipient_ids = form.recipient_ids.value
+        .trim()
+        .split(/[\s,]+/)
+        .filter(Boolean);
+    const files = [...form.files.files];
+    if (files.reduce((total, file) => total + file.size, 0) > 10 * 1024 * 1024) {
+      toast("Attachments exceed the combined 10 MiB limit", "error");
+      return;
+    }
+    let body = payload;
+    if (files.length) {
+      body = new FormData();
+      body.append("payload_json", JSON.stringify(payload));
+      files.forEach((file, i) => body.append(`files[${i}]`, file, file.name));
+    }
+    const sent = await act($("button[type=submit]", form), () =>
+      api("/admin/announcements", { method: "POST", body }),
+    );
+    if (sent) {
+      toast(
+        `Queued for ${fmtNumber(sent.recipient_count)} ${sent.recipient_count === 1 ? "user" : "users"}`,
+      );
+      renderAnnouncements(view);
+    }
+  });
+
+  const setOfficialAvatar = async (trigger, avatarData, success) => {
+    const updated = await act(
+      trigger,
+      () => api("/admin/announcements/official", { method: "PATCH", body: { avatar: avatarData } }),
+      success,
+    );
+    if (updated) renderAnnouncements(view);
+  };
+  $("#official-avatar").addEventListener("change", async (e) => {
+    const file = e.currentTarget.files[0];
+    if (file)
+      await setOfficialAvatar(
+        e.currentTarget.closest("label"),
+        await readAsDataUrl(file),
+        "Profile picture updated",
+      );
+  });
+  $("#official-avatar-remove")?.addEventListener("click", (e) =>
+    setOfficialAvatar(e.currentTarget, null, "Profile picture removed"),
+  );
+
+  for (const button of $$(".announcement-delete", view))
+    button.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+      const id = e.currentTarget.closest("[data-id]").dataset.id;
+      if (
+        !(await confirmAction(
+          "Delete this announcement? Its message, and any attachments, are removed from every user's DMs.",
+        ))
+      )
+        return;
+      const done = await act(
+        confirmTarget,
+        () => api(`/admin/announcements/${id}`, { method: "DELETE" }),
+        "Announcement deleted",
+      );
+      if (done !== undefined) renderAnnouncements(view);
+    });
+}
+
+
+/* ---------- What's New ---------- */
+
+const whatsNewSocialText = (links) =>
+  (Array.isArray(links) ? links : [])
+    .map((link) => `${link.label} | ${link.url}`)
+    .join("\n");
+
+async function renderWhatsNew(view) {
+  const { posts } = await api("/admin/whats-new");
+  mount(
+    view,
+    html`
+      <div class="page-head">
+        <div>
+          <h1>What's New</h1>
+          <p class="muted">Publish a changelog-style modal in the app. Each published post is shown once per browser; closing it marks that post as seen. A newly published post will show again.</p>
+        </div>
+      </div>
+      <div class="stack">
+        <form id="whats-new-form" class="card stack">
+          <div class="row whats-new-heading"><h2 id="whats-new-form-heading">New post</h2><button class="btn small" id="whats-new-insert-template" type="button">Insert blog template</button></div>
+          <label>Title<input name="title" required maxlength="160" placeholder="October update" /></label>
+          <label>Subtitle <span class="hint">Optional short date or intro.</span><input name="subtitle" maxlength="240" placeholder="October 9, 2026" /></label>
+          <label>Banner image URL <span class="hint">Optional HTTPS image URL or site-relative path.</span><input name="banner_url" inputmode="url" placeholder="https://cdn.example.com/updates/banner.jpg" /></label>
+          <label>What's new content <span class="hint">Markdown: ## headings, - bullet lists, **bold**, *italics*, inline code, and [links](https://example.com). Raw HTML is not supported.</span><textarea name="body" required maxlength="30000" rows="10" placeholder="Hello!\n\n## WHAT'S NEW\n- A new feature is here.\n- Another improvement is ready."></textarea></label>
+          <label>Social links <span class="hint">One per line: label | https://url (for example X | https://x.com/youraccount). Up to 8 links.</span><textarea name="social_links" rows="3" placeholder="X | https://x.com/youraccount\nInstagram | https://instagram.com/youraccount\nDiscord | https://discord.gg/yourinvite"></textarea></label>
+          <label>Publication status<select name="published">${options([["published", "Publish immediately"], ["draft", "Save as draft"]], "published")}</select></label>
+          <div class="form-actions"><button class="btn primary" id="whats-new-submit" type="submit">Create post</button><button class="btn" id="whats-new-cancel" type="button" hidden>Cancel edit</button></div>
+        </form>
+        <div class="stack">
+          <h2>Posts and drafts</h2>
+          ${posts.length ? posts.map((post) => html`
+            <article class="card stack" data-whats-new-id="${post.id}" style="gap:8px">
+              <div class="row">
+                <div class="grow"><strong>${post.title}</strong><div class="muted">Created ${fmtDate(post.created_at)}${post.published_at ? ` · Published ${fmtDate(post.published_at)}` : ""}</div></div>
+                <span class="badge">${post.published ? "Published" : "Draft"}</span>
+              </div>
+              ${post.subtitle ? html`<p class="muted" style="margin:0">${post.subtitle}</p>` : ""}
+              <p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">${String(post.body || "").slice(0, 480)}${String(post.body || "").length > 480 ? "…" : ""}</p>
+              ${post.social_links?.length ? html`<p class="muted" style="margin:0">Social links: ${post.social_links.map((link) => link.label).join(", ")}</p>` : ""}
+              <div class="form-actions">
+                <button class="btn small whats-new-edit" type="button">Edit</button>
+                <button class="btn small whats-new-toggle" type="button">${post.published ? "Unpublish" : "Publish"}</button>
+                <button class="btn danger small whats-new-delete" type="button">Delete</button>
+              </div>
+            </article>
+          `) : html`<div class="card empty">No What's New posts yet.</div>`}
+        </div>
+      </div>
+    `,
+  );
+
+  const form = $("#whats-new-form", view);
+  const submit = $("#whats-new-submit", form);
+  const cancel = $("#whats-new-cancel", form);
+  const resetForm = () => {
+    form.reset();
+    delete form.dataset.postId;
+    $("#whats-new-form-heading", form).textContent = "New post";
+    submit.textContent = "Create post";
+    cancel.hidden = true;
+  };
+  const field = (name) => form.elements.namedItem(name);
+  const templateButton = $("#whats-new-insert-template", form);
+  templateButton?.addEventListener("click", () => {
+    if (String(field("body").value || "").trim() && !confirm("Replace the current post body with the Dawgcord blog template?")) return;
+    if (!String(field("title").value || "").trim()) field("title").value = `Dawgcord update — ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`;
+    if (!String(field("subtitle").value || "").trim()) field("subtitle").value = "A quick overview of what's new in Dawgcord.";
+    field("body").value = "A quick overview of what changed in Dawgcord and why it matters.\n\n## What's new\n\n- **[Feature or change]:** Explain what is new and what people can do with it.\n- **[Feature or change]:** Describe another user-facing improvement.\n\n## Improvements\n\n- [Describe a quality-of-life, performance, visual, accessibility, or mobile improvement.]\n\n## Fixes\n\n- [Summarize the most important issue that was fixed.]\n\n## How to use it\n\n1. [Explain the first step, if an action is needed.]\n2. [Explain the next step, if relevant.]\n\n## What's next\n\nWe'll keep improving Dawgcord based on feedback. Share suggestions with the team through [support](mailto:support@dawgcord.lol).\n\nThanks for being part of Dawgcord.";
+    field("body").focus();
+  });
+  cancel.addEventListener("click", resetForm);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const socialLinks = String(field("social_links").value || "")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const divider = line.indexOf("|");
+        return divider < 0
+          ? { label: "", url: line }
+          : { label: line.slice(0, divider).trim(), url: line.slice(divider + 1).trim() };
+      });
+    if (socialLinks.some((link) => !link.label || !link.url)) {
+      toast("Use one social link per line in the format: label | https://url", "error");
+      return;
+    }
+    const payload = {
+      title: field("title").value,
+      subtitle: field("subtitle").value || null,
+      banner_url: field("banner_url").value || null,
+      body: field("body").value,
+      social_links: socialLinks,
+      published: field("published").value === "published",
+    };
+    const id = form.dataset.postId;
+    const saved = await act(
+      submit,
+      () => api(id ? `/admin/whats-new/${id}` : "/admin/whats-new", { method: id ? "PATCH" : "POST", body: payload }),
+      id ? "What's New post saved" : payload.published ? "What's New post published" : "Draft saved",
+    );
+    if (saved) renderWhatsNew(view);
+  });
+
+  for (const button of $$(".whats-new-edit", view)) {
+    button.addEventListener("click", () => {
+      const article = button.closest("[data-whats-new-id]");
+      const post = posts.find((entry) => entry.id === article.dataset.whatsNewId);
+      if (!post) return;
+      form.dataset.postId = post.id;
+      field("title").value = post.title || "";
+      field("subtitle").value = post.subtitle || "";
+      field("banner_url").value = post.banner_url || "";
+      field("body").value = post.body || "";
+      field("social_links").value = whatsNewSocialText(post.social_links);
+      field("published").value = post.published ? "published" : "draft";
+      $("#whats-new-form-heading", form).textContent = `Edit: ${post.title}`;
+      submit.textContent = "Save changes";
+      cancel.hidden = false;
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+      field("title").focus();
+    });
+  }
+
+  for (const button of $$(".whats-new-toggle", view)) {
+    button.addEventListener("click", async () => {
+      const article = button.closest("[data-whats-new-id]");
+      const post = posts.find((entry) => entry.id === article.dataset.whatsNewId);
+      if (!post) return;
+      const updated = await act(
+        button,
+        () => api(`/admin/whats-new/${post.id}`, { method: "PATCH", body: { published: !post.published } }),
+        post.published ? "Post unpublished" : "Post published",
+      );
+      if (updated) renderWhatsNew(view);
+    });
+  }
+
+  for (const button of $$(".whats-new-delete", view)) {
+    button.addEventListener("click", async () => {
+      const article = button.closest("[data-whats-new-id]");
+      const post = posts.find((entry) => entry.id === article.dataset.whatsNewId);
+      if (!post || !(await confirmAction(`Delete "${post.title}"? This cannot be undone.`))) return;
+      const result = await act(button, () => api(`/admin/whats-new/${post.id}`, { method: "DELETE" }), "Post deleted");
+      if (result !== undefined) renderWhatsNew(view);
+    });
+  }
+}
+
+
+/* ---------- external account connections ---------- */
+
+async function renderConnections(view) {
+  const { providers } = await api("/admin/connections");
+  mount(
+    view,
+    html`
+      <div class="page-head">
+        <div>
+          <h1>Connections</h1>
+          <p class="muted">Configure OAuth providers that users can link to their profiles. Client secrets are write-only here and are never returned by the API.</p>
+        </div>
+      </div>
+      <div class="card stack">
+        <strong>Before enabling a provider</strong>
+        <p class="muted" style="margin:0">Create an OAuth application with the provider, then register the exact callback URL shown below. Also enable <strong>Allow configured third-party integrations</strong> under Site settings. Changes are applied to the running connection handler where supported; if a provider still shows as unavailable, restart the API service.</p>
+      </div>
+      <div class="stack">
+        ${providers.map((provider) => html`
+          <form class="card stack connection-config-form" data-connection-id="${provider.id}">
+            <div class="row">
+              <div class="grow"><h2 style="margin:0">${provider.name}</h2><p class="muted" style="margin:4px 0 0">${provider.id}</p></div>
+              <span class="badge">${provider.configured ? "Credentials saved" : "Not configured"}</span>
+            </div>
+            ${provider.setup_url ? html`<p style="margin:0"><a href="${provider.setup_url}" target="_blank" rel="noopener noreferrer">Open ${provider.name} developer settings ↗</a></p>` : html`<p class="muted" style="margin:0">Developer portal URL is not documented for this provider.</p>`}
+            <label>OAuth callback URL <input readonly value="${provider.callback_url}" /></label>
+            <label>Client ID <input name="client_id" value="${provider.client_id || ""}" maxlength="300" autocomplete="off" placeholder="OAuth client ID" /></label>
+            <label>Client secret <input name="client_secret" type="password" maxlength="2048" autocomplete="new-password" placeholder="${provider.client_secret_configured ? "Saved — leave blank to keep current secret" : "OAuth client secret"}" /></label>
+            ${provider.required_scopes?.length ? html`<p class="muted" style="margin:0">Requested scopes: ${provider.required_scopes.join(", ")}</p>` : ""}
+            <label class="row" style="justify-content:flex-start"><input name="enabled" type="checkbox" ${provider.enabled ? "checked" : ""} /> Enable for user profiles</label>
+            <div class="form-actions"><button class="btn primary" type="submit">Save ${provider.name}</button></div>
+          </form>
+        `)}
+      </div>
+    `,
+  );
+
+  for (const form of $$(".connection-config-form", view)) {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const get = (name) => form.elements.namedItem(name);
+      const secret = get("client_secret").value;
+      const payload = {
+        enabled: get("enabled").checked,
+        client_id: get("client_id").value,
+      };
+      if (secret) payload.client_secret = secret;
+      const id = form.dataset.connectionId;
+      const result = await act(
+        $("button[type=submit]", form),
+        () => api(`/admin/connections/${id}`, { method: "PATCH", body: payload }),
+        `${id} connection settings saved`,
+      );
+      if (result) renderConnections(view);
+    });
+  }
+}
+
+/* ---------- badges ---------- */
+
+// discord's own badge art; the CDN proxies any icon hash it doesn't store from discord's CDN
+const BADGE_PRESETS = [
+  ["5e74e9b61934fc1f67c65515d1f7e60d", "Staff"],
+  ["3f9748e53446a137a052f3454e2de41e", "Partnered Server Owner"],
+  ["fee1624003e2fee35cb398e125dc479b", "Moderator Programs Alumni"],
+  ["bf01d1073931f921909045f3a39fd264", "HypeSquad Events"],
+  ["8a88d63823d8a71cd5e390baa45efa02", "HypeSquad Bravery"],
+  ["011940fd013da3f7fb926e4a1cd2e618", "HypeSquad Brilliance"],
+  ["3aa41de486fa12454c3761e8e223442e", "HypeSquad Balance"],
+  ["2717692c7dca7289b35297368a940dd0", "Bug Hunter"],
+  ["848f79194d4be5ff5f81505cbd0ce1e6", "Gold Bug Hunter"],
+  ["6df5892e0f35b051f8b61eace34f4967", "Early Verified Bot Developer"],
+  ["6bdc42827a38498929a4920da12695d9", "Active Developer"],
+  ["7060786766c9c840eb3019e725d2b358", "Early Supporter"],
+  ["2ba85e8026a8614b640c2837bcdfe21b", "Subscriber"],
+  ["7d9ae358c8c5e118768335dbe68b4fb8", "Completed a Quest"],
+  ["83d8a1eb09a8d64e59233eec5d4d5c2d", "Orbs Apprentice"],
+];
+
+const readAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+async function renderBadges(view) {
+  const badges = await api("/admin/badges");
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Badges</h1>
+                    <p class="muted">Badges shown on user profiles. Create them here, then give them to people from their user page.</p>
+                </div>
+                <button class="btn primary" id="new-badge" type="button">Create badge</button>
+            </div>
+            ${
+              badges.length
+                ? html`<div class="table-wrap">
+                          <table>
+                              <thead>
+                                  <tr>
+                                      <th>Badge</th>
+                                      <th class="hide-sm">Link</th>
+                                      <th>Profile metadata</th>
+                                      <th>Given to</th>
+                                      <th><span class="sr-only">Actions</span></th>
+                                  </tr>
+                              </thead>
+                              <tbody>
+                                  ${badges.map(
+                                    (b) =>
+                                      html`<tr data-id="${b.id}" tabindex="0" aria-label="Edit ${b.description}">
+                                              <td>
+                                                  <div class="ident">${badgeIcon(b)}<strong>${b.description}</strong></div>
+                                              </td>
+                                              <td class="hide-sm">${
+                                                b.link
+                                                  ? html`<span class="muted">${b.link}</span>`
+                                                  : html`<span class="muted">—</span>`
+                                              }</td>
+                                              <td>
+                                                <div>${b.detail_subtitle ? b.detail_subtitle : html`<span class="muted">Built-in/default subtitle</span>`}</div>
+                                                <div class="muted" style="font-size:12px">${b.rarity ? b.rarity : "Built-in/default rarity"}${b.is_legacy ? " · Legacy Badge" : b.detail_label && String(b.detail_label).trim().toLowerCase() !== "legacy badge" ? ` · ${b.detail_label}` : ""}${b.is_unavailable ? " · No longer available" : ""}${b.accessory_text?.length ? ` · ${b.accessory_text.join(", ")}` : ""}</div>
+                                                ${b.detail_description ? html`<div class="muted" style="font-size:12px;margin-top:3px">${b.detail_description.length > 100 ? `${b.detail_description.slice(0, 100)}…` : b.detail_description}</div>` : ""}
+                                              </td>
+                                              <td>${fmtNumber(b.holders)} ${b.holders === 1 ? "user" : "users"}</td>
+                                              <td><button class="btn small ghost" type="button" data-edit-badge="${b.id}">Edit</button></td>
+                                          </tr>`,
+                                  )}
+                              </tbody>
+                          </table>
+                      </div>`
+                : html`
+                    <div class="card empty">No badges yet. Create one with your own icon or a preset.</div>
+                  `
+            }
+        `,
+  );
+  const refresh = () => renderBadges(view);
+  $("#new-badge").addEventListener("click", () => openBadge(null, refresh));
+  for (const row of $$("tbody tr[data-id]", view)) {
+    const edit = () => {
+      const badge = badges.find((b) => String(b.id) === String(row.dataset.id));
+      if (badge) openBadge(badge, refresh);
+    };
+    row.addEventListener("click", (event) => {
+      if (event.target.closest("button, a, input, select, textarea")) return;
+      edit();
+    });
+    row.addEventListener("keydown", (event) => {
+      if ((event.key === "Enter" || event.key === " ") && event.target === row) {
+        event.preventDefault();
+        edit();
+      }
+    });
+    row.querySelector("[data-edit-badge]")?.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      edit();
+    });
+  }
+}
+
+function openBadge(badge, refresh) {
+  let icon = badge?.icon ?? null;
+  let iconData = null;
+  const body = openDrawer(
+    badge ? "Edit badge" : "Create badge",
+    html`
+            <form id="badge-form" class="stack">
+                <div class="card row" style="gap:12px">
+                    <span id="badge-preview" class="badge-preview"></span>
+                    <div class="grow">
+                        <strong id="badge-preview-text">${badge?.description ?? "Badge name"}</strong>
+                        <div class="muted">Shown as a tooltip when hovering the badge on a profile.</div>
+                    </div>
+                </div>
+                <label>Tooltip text<input name="description" required maxlength="120" value="${badge?.description ?? ""}" placeholder="Early Tester" /></label>
+                <label
+                    >Link<span class="hint">Optional. Opens when the badge is clicked.</span><input name="link" type="url" value="${badge?.link ?? ""}" placeholder="https://…"
+                /></label>
+                <label
+                    >Badge details description<span class="hint">Shown in the badge details view. Leave empty to use the built-in description for known badges.</span><textarea name="detail_description" maxlength="2000" rows="4" placeholder="Optional detailed badge description">${badge?.detail_description ?? ""}</textarea>
+                </label>
+                <label
+                    >Badge subtitle<span class="hint">Short text shown under the badge title, such as “Professional lurker”. Leave empty to use built-in metadata.</span><input name="detail_subtitle" maxlength="160" value="${badge?.detail_subtitle ?? ""}" placeholder="Professional lurker" />
+                </label>
+                <label
+                    >Rarity<span class="hint">Choose None to hide the rarity chip. Leave built-in/default for the badge's normal rarity.</span><select name="rarity"><option value="">Use built-in / default</option><option value="None" ?selected=${(badge?.rarity ?? "") === "None"}>None (no rarity)</option>${["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"].map((r) => html`<option value="${r}" ?selected=${(badge?.rarity ?? "") === r}>${r}</option>`)}</select>
+                </label>
+                <label
+                    >Accessory labels<span class="hint">Optional small labels separated by a comma. Leave empty to use built-in labels.</span><input name="accessory_text" value="${Array.isArray(badge?.accessory_text) ? badge.accessory_text.join(", ") : ""}" placeholder="Community leader, Lost to time" />
+                </label>
+                <label
+                    >Details heading<span class="hint">Optional custom heading above the description. Use the checkbox below for the standard Legacy Badge label.</span><input name="detail_label" maxlength="80" value="${badge?.detail_label && String(badge.detail_label).trim().toLowerCase() !== "legacy badge" ? badge.detail_label : ""}" placeholder="Staff Badge" />
+                </label>
+                <label class="toggle"><input type="checkbox" name="is_legacy" ${badge?.is_legacy ? raw("checked") : ""} /><span>Legacy badge<span class="hint">Show the standard “Legacy Badge” label above the description. Turn this off to hide that label.</span></span></label>
+                <label class="toggle"><input type="checkbox" name="is_unavailable" ${badge?.is_unavailable ? raw("checked") : ""} /><span>No longer available<span class="hint">Show the standard notice that this badge can no longer be unlocked.</span></span></label>
+                <div class="stack">
+                    <h3>Icon</h3>
+                    <label
+                        >Upload an image<span class="hint">Square PNG, WebP or GIF. Shown at about 22px.</span
+                        ><input name="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                    /></label>
+                    <span class="muted">or pick a preset</span>
+                    <div class="preset-grid">
+                        ${BADGE_PRESETS.map(
+                          ([hash, name]) =>
+                            html`<button type="button" class="preset ${hash === icon ? "active" : ""}" data-preset="${hash}" data-name="${name}" title="${name}">
+                                    <img src="/badge-icons/${hash}.png" alt="${name}" />
+                                </button>`,
+                        )}
+                    </div>
+                </div>
+                <div class="form-actions">
+                    ${
+                      badge
+                        ? html`
+                            <button class="btn danger" id="badge-delete" type="button" style="margin-right: auto">
+                              Delete badge
+                            </button>
+                          `
+                        : ""
+                    }
+                    <button class="btn primary" type="submit">${badge ? "Save badge" : "Create badge"}</button>
+                </div>
+            </form>
+        `,
+  );
+  if (!body) return;
+  const form = $("#badge-form", body);
+  // Set the select value explicitly as well as using selected attributes in the template.
+  // This keeps the saved tier selected when an existing badge is opened for editing.
+  const raritySelect = form.elements.namedItem("rarity");
+  if (raritySelect && "value" in raritySelect) raritySelect.value = badge?.rarity ?? "";
+  const preview = () => {
+    const src = iconData ?? (icon ? `/badge-icons/${icon}.png` : null);
+    mount(
+      $("#badge-preview"),
+      src
+        ? html`<img class="badge-icon large" src="${src}" alt="" />`
+        : html`
+            <span class="muted">?</span>
+          `,
+    );
+    $("#badge-preview-text").textContent = form.description.value || "Badge name";
+    for (const b of $$("[data-preset]", form))
+      b.classList.toggle("active", !iconData && b.dataset.preset === icon);
+  };
+  preview();
+
+  form.description.addEventListener("input", preview);
+  form.file.addEventListener("change", async () => {
+    const file = form.file.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      form.file.value = "";
+      return toast("Badge icons have to be under 2 MB.", "error");
+    }
+    iconData = await readAsDataUrl(file);
+    preview();
+  });
+  for (const btn of $$("[data-preset]", form))
+    btn.addEventListener("click", () => {
+      icon = btn.dataset.preset;
+      iconData = null;
+      form.file.value = "";
+      if (!form.description.value) form.description.value = btn.dataset.name;
+      preview();
+    });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!icon && !iconData) return toast("Pick a preset or upload an icon first.", "error");
+    const fieldValue = (name) => {
+      const field = form.elements.namedItem(name);
+      return field && "value" in field ? field.value : "";
+    };
+    const accessoryText = fieldValue("accessory_text").trim();
+    const payload = {
+      description: fieldValue("description").trim(),
+      link: fieldValue("link").trim() || null,
+      detail_description: fieldValue("detail_description") || null,
+      detail_subtitle: fieldValue("detail_subtitle").trim() || null,
+      rarity: fieldValue("rarity") || null,
+      accessory_text: accessoryText ? accessoryText.split(",").map((v) => v.trim()).filter(Boolean) : null,
+      detail_label: fieldValue("detail_label").trim() || null,
+      is_legacy: Boolean(form.elements.namedItem("is_legacy")?.checked),
+      is_unavailable: Boolean(form.elements.namedItem("is_unavailable")?.checked),
+    };
+    if (iconData) payload.icon_data = iconData;
+    else if (icon !== badge?.icon) payload.icon = icon;
+    const done = await act(
+      $("button[type=submit]", form),
+      () =>
+        badge
+          ? api(`/admin/badges/${badge.id}`, { method: "PATCH", body: payload })
+          : api("/admin/badges", { method: "POST", body: payload }),
+      badge ? "Badge saved" : "Badge created",
+    );
+    if (done) {
+      closeDrawer();
+      refresh();
+    }
+  });
+
+  $("#badge-delete", body)?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    const who = badge.holders
+      ? ` It's taken off the ${badge.holders} ${badge.holders === 1 ? "user" : "users"} who have it.`
+      : "";
+    if (!(await confirmAction(`Delete the "${badge.description}" badge?${who}`))) return;
+    const done = await act(
+      confirmTarget,
+      () => api(`/admin/badges/${badge.id}`, { method: "DELETE" }),
+      "Badge deleted",
+    );
+    if (done !== undefined) {
+      closeDrawer();
+      refresh();
+    }
+  });
+}
+
+async function renderExperiments(view) {
+  const [data, catalog] = await Promise.all([
+    api("/admin/experiments"),
+    api("/admin/experiments/catalog"),
+  ]);
+  const whoOf = async (kind, id) => {
+    try {
+      const r = await api(`/admin/${kind === "user" ? "users" : "guilds"}/${id}`);
+      return kind === "user" ? userName(r.user ?? r) : r.name || id;
+    } catch {
+      return id;
+    }
+  };
+  const rolloutRows = Object.entries(data.rollouts ?? {});
+  const stat = (label, value) =>
+    html`<div class="card stat"><div class="muted">${label}</div><div class="value">${value}</div></div>`;
+  const rows = [
+    ...Object.entries(data.global).map(([name, variant]) => ({
+      kind: "global",
+      id: "",
+      name,
+      variant,
+    })),
+    ...Object.entries(data.users).flatMap(([id, g]) =>
+      Object.entries(g).map(([name, variant]) => ({ kind: "user", id, name, variant })),
+    ),
+    ...Object.entries(data.guilds).flatMap(([id, g]) =>
+      Object.entries(g).map(([name, variant]) => ({ kind: "guild", id, name, variant })),
+    ),
+  ];
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Experiments</h1>
+                    <p class="muted">Turn Discord client features on for some of your users. People get changes after reloading the app.</p>
+                </div>
+                <div class="row" style="gap:8px">
+                    <button class="btn" id="new-rollout" type="button">Roll out to a percentage</button>
+                    <button class="btn primary" id="new-grant" type="button">Grant experiments</button>
+                </div>
+            </div>
+            <div class="stats" style="margin-bottom:24px">
+                ${stat("Active rollouts", fmtNumber(rolloutRows.length))} ${stat("Direct grants", fmtNumber(rows.length))} ${stat("Experiments in the client", fmtNumber(catalog.length))}
+            </div>
+            <div class="section-head">
+                <h2>Gradual rollouts</h2>
+                <p class="muted">A share of all users gets the experiment. Raising the share only adds people, nobody who already has it loses it.</p>
+            </div>
+            ${
+              rolloutRows.length
+                ? html`<div class="rollouts">
+                      ${rolloutRows.map(([name, r]) => {
+                        const reach = Math.round(((data.users_total ?? 0) * r.percent) / 100);
+                        return html`<div class="card rollout">
+                              <div class="rollout-name">${name}</div>
+                              <div class="rollout-top">
+                                  <div class="rollout-pct">${r.percent}%</div>
+                                  <span class="badge info">Variant ${r.variant}</span>
+                              </div>
+                              <div class="rollout-bar"><span style="width:${r.percent}%"></span></div>
+                              <div class="rollout-foot">
+                                  <span class="muted">About ${fmtNumber(reach)} of ${fmtNumber(data.users_total ?? 0)} users</span>
+                                  <span class="row rollout-actions">
+                                      <button class="btn small" data-roll-users="${name}" type="button">Who got it</button>
+                                      <button class="btn small" data-roll-edit="${name}" type="button">Change</button>
+                                      <button class="btn small danger" data-roll-stop="${name}" type="button">Stop</button>
+                                  </span>
+                              </div>
+                          </div>`;
+                      })}
+                  </div>`
+                : html`
+                    <div class="card empty">
+                      <p>No rollouts yet.</p>
+                      <button class="btn primary" data-roll-new type="button">Roll out an experiment</button>
+                    </div>
+                  `
+            }
+            <div class="section-head" style="margin-top:32px">
+                <h2>Direct grants</h2>
+                <p class="muted">Experiments turned on for everyone, for one person, or for one server.</p>
+            </div>
+            ${
+              rows.length
+                ? html`<div class="table-wrap">
+                      <table>
+                          <thead>
+                              <tr>
+                                  <th>Experiment</th>
+                                  <th>Given to</th>
+                                  <th>Variant</th>
+                                  <th></th>
+                              </tr>
+                          </thead>
+                          <tbody>
+                              ${rows.map(
+                                (r, i) =>
+                                  html`<tr data-i="${i}">
+                                          <td><strong>${r.name}</strong></td>
+                                          <td>
+                                              ${
+                                                r.kind === "global"
+                                                  ? html`
+                                                      <span class="badge accent">Everyone</span>
+                                                    `
+                                                  : html`<span class="badge info">${r.kind === "user" ? "User" : "Server"}</span> <span class="who muted" data-kind="${r.kind}" data-id="${r.id}">${r.id}</span>`
+                                              }
+                                          </td>
+                                          <td>${r.variant}</td>
+                                          <td><button class="btn small danger" data-revoke="${i}" type="button">Revoke</button></td>
+                                      </tr>`,
+                              )}
+                          </tbody>
+                      </table>
+                  </div>`
+                : html`
+                    <div class="card empty">Nothing granted yet. Experiments in the built-in defaults still apply.</div>
+                  `
+            }
+        `,
+  );
+  const refresh = () => renderExperiments(view);
+  for (const el of $$(".who", view))
+    whoOf(el.dataset.kind, el.dataset.id).then((n) => (el.textContent = `${n} (${el.dataset.id})`));
+  for (const btn of $$("[data-revoke]", view))
+    btn.addEventListener("click", async () => {
+      const r = rows[btn.dataset.revoke];
+      const done = await act(
+        btn,
+        () =>
+          api("/admin/experiments", {
+            method: "PUT",
+            body: { target: r.kind, id: r.id || undefined, name: r.name, variant: 0 },
+          }),
+        "Revoked",
+      );
+      if (done) refresh();
+    });
+  $("#new-grant").addEventListener("click", () => openGrant(catalog, refresh));
+  $("#new-rollout").addEventListener("click", () =>
+    openRollout(catalog, refresh, undefined, undefined, data.users_total),
+  );
+  $("[data-roll-new]", view)?.addEventListener("click", () =>
+    openRollout(catalog, refresh, undefined, undefined, data.users_total),
+  );
+  for (const btn of $$("[data-roll-users]", view))
+    btn.addEventListener("click", () => openRolloutUsers(btn.dataset.rollUsers));
+  for (const btn of $$("[data-roll-edit]", view))
+    btn.addEventListener("click", () =>
+      openRollout(
+        catalog,
+        refresh,
+        btn.dataset.rollEdit,
+        data.rollouts[btn.dataset.rollEdit],
+        data.users_total,
+      ),
+    );
+  for (const btn of $$("[data-roll-stop]", view))
+    btn.addEventListener("click", async () => {
+      const done = await act(
+        btn,
+        () =>
+          api("/admin/experiments/rollout", {
+            method: "PUT",
+            body: { name: btn.dataset.rollStop, percent: 0 },
+          }),
+        "Rollout stopped",
+      );
+      if (done) refresh();
+    });
+}
+
+function openRollout(catalog, refresh, presetName, preset, usersTotal = 0) {
+  let name = presetName ?? "";
+  const body = openDrawer(
+    presetName ? "Change rollout" : "Roll out to a percentage",
+    html`
+            <form id="rollout-form" class="stack">
+                ${
+                  presetName
+                    ? html`<div class="card"><div class="muted">Experiment</div><div class="mono" style="margin-top:4px">${presetName}</div></div>`
+                    : html`
+                        <div class="stack" style="gap: 8px">
+                          <label
+                            >Experiment<input name="search" autocomplete="off" placeholder="Search, or type a full name"
+                          /></label>
+                          <div class="picker" id="rollout-picker"></div>
+                        </div>
+                      `
+                }
+                <div class="stack" style="gap:8px">
+                    <label>Share of users</label>
+                    <div class="pct-row">
+                        <input name="slider" type="range" min="0" max="100" step="0.1" aria-label="Share of users" />
+                        <input name="percent" type="number" min="0" max="100" step="0.01" aria-label="Percent" />
+                        <span>%</span>
+                    </div>
+                    <div class="pct-presets">${[0.1, 1, 5, 10, 25, 50, 100].map((v) => html`<button type="button" class="btn small" data-pct="${v}">${v}%</button>`)}</div>
+                    <p class="hint" id="rollout-estimate"></p>
+                </div>
+                <label>Variant<span class="hint">1 is on for most. Some experiments have more.</span><input name="variant" type="number" min="1" max="1000" value="${preset?.variant ?? 1}" /></label>
+                <div class="form-actions"><button class="btn primary" type="submit">${presetName ? "Save" : "Start rollout"}</button></div>
+            </form>
+        `,
+  );
+  if (!body) return;
+  const form = $("#rollout-form", body);
+
+  const setPercent = (value, from) => {
+    const pct = Math.min(100, Math.max(0, Math.round(Number(value) * 100) / 100 || 0));
+    if (from !== "number") form.percent.value = pct;
+    if (from !== "slider") form.slider.value = Math.sqrt(pct * 100);
+    const reach = Math.round((usersTotal * pct) / 100);
+    $("#rollout-estimate").textContent = usersTotal
+      ? `About ${fmtNumber(reach)} of ${fmtNumber(usersTotal)} users.`
+      : "";
+  };
+  form.slider.addEventListener("input", () => {
+    form.percent.value = Math.round((Number(form.slider.value) ** 2 / 100) * 100) / 100;
+    setPercent(form.percent.value, "slider");
+  });
+  form.percent.addEventListener("input", () => setPercent(form.percent.value, "number"));
+  for (const b of $$("[data-pct]", body))
+    b.addEventListener("click", () => setPercent(b.dataset.pct));
+  setPercent(preset?.percent ?? 1);
+
+  if (!presetName) {
+    const picker = $("#rollout-picker", body);
+    const list = () => {
+      const q = form.search.value.trim().toLowerCase();
+      const shown = catalog.filter((n) => n.includes(q)).slice(0, 80);
+      if (q && /^[\w.-]{3,128}$/.test(q) && !catalog.includes(q)) shown.unshift(q);
+      mount(
+        picker,
+        shown.length
+          ? html`${shown.map((n) => html`<button type="button"  data-name="${n}" aria-pressed="${n === name}">${n}</button>`)}`
+          : html`
+              <p class="muted" style="padding: 12px">No match.</p>
+            `,
+      );
+      for (const b of $$("[data-name]", picker))
+        b.addEventListener("click", () => {
+          name = b.dataset.name;
+          list();
+        });
+    };
+    form.search.addEventListener("input", list);
+    list();
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!name) return toast("Pick an experiment.", "error");
+    const done = await act(
+      $("button[type=submit]", form),
+      () =>
+        api("/admin/experiments/rollout", {
+          method: "PUT",
+          body: {
+            name,
+            percent: Number(form.percent.value),
+            variant: Number(form.variant.value) || 1,
+          },
+        }),
+      "Rollout saved",
+    );
+    if (done) {
+      closeDrawer();
+      refresh();
+    }
+  });
+}
+
+async function openRolloutUsers(name) {
+  const body = openDrawer(
+    `Who got it`,
+    html`
+      <p class="muted">Loading…</p>
+    `,
+  );
+  if (!body) return;
+  const shown = [];
+  let filter = "";
+  let nextCursor = "";
+  let loading = false;
+  const draw = (r) => {
+    const q = filter.toLowerCase();
+    const rows = shown.filter(
+      (u) => !q || `${userName(u)} ${u.username} ${u.id}`.toLowerCase().includes(q),
+    );
+    mount(
+      body,
+      html`
+                <div class="card">
+                    <div class="mono" style="word-break:break-all">${name}</div>
+                    <div class="muted" style="margin-top:4px">${fmtNumber(shown.length)} users loaded at ${r.percent}%, variant ${r.variant}</div>
+                </div>
+                ${shown.length > 8 ? html`<label>Filter users<input id="who-filter" placeholder="Name or ID" value="${filter}" autocomplete="off" /></label>` : ""}
+                ${
+                  rows.length
+                    ? html`<div>
+                          ${rows.map(
+                            (u) => html`<div class="list-item">
+                                  ${avatar(u)}
+                                  <div class="grow"><strong>${userName(u)}</strong><div class="muted">${userTag(u)}</div></div>
+                                  <span class="mono muted">${u.id}</span>
+                              </div>`,
+                          )}
+                      </div>`
+                    : html`<div class="card empty">${shown.length ? "No match." : "Nobody has it yet."}</div>`
+                }
+                ${
+                  nextCursor
+                    ? html`
+                        <button class="btn" id="more-users" type="button">Show more</button>
+                      `
+                    : ""
+                }
+            `,
+    );
+    const input = $("#who-filter", body);
+    input?.addEventListener("input", () => {
+      filter = input.value;
+      draw(r);
+      const again = $("#who-filter", body);
+      again.focus();
+      again.setSelectionRange(filter.length, filter.length);
+    });
+    $("#more-users", body)?.addEventListener("click", load);
+  };
+  const load = async () => {
+    if (loading) return;
+    loading = true;
+    const button = $("#more-users", body);
+    if (button) button.disabled = true;
+    try {
+      const r = await api(
+        `/admin/experiments/rollout/${encodeURIComponent(name)}/users?${new URLSearchParams(nextCursor ? { after: nextCursor } : {})}`,
+      ).catch((e) => ({ error: e }));
+      if (r.error)
+        return mount(
+          body,
+          html`
+            <p class="err">Couldn't load the list.</p>
+          `,
+        );
+      shown.push(...r.users);
+      nextCursor = r.next_cursor;
+      draw(r);
+    } finally {
+      loading = false;
+    }
+  };
+  load();
+}
+
+function openGrant(catalog, refresh) {
+  const picked = new Set();
+  let target = { kind: "user", id: "@me", label: "Me" };
+  const body = openDrawer(
+    "Grant experiments",
+    html`
+      <form id="grant-form" class="stack">
+        <label
+          >Give to
+          <select name="kind">
+            <option value="user">A user</option>
+            <option value="guild">A server</option>
+            <option value="global">Everyone</option>
+          </select></label
+        >
+        <div id="target-box" class="stack">
+          <label
+            >Find <span id="target-noun">user</span
+            ><span class="hint">Search by name, or leave it on yourself.</span
+            ><input name="search" autocomplete="off" placeholder="Search…"
+          /></label>
+          <div id="target-results" class="stack"></div>
+          <div class="card row" style="gap: 12px">
+            <strong>Selected:</strong> <span id="target-label"></span>
+            <button class="btn small ghost" id="target-me" type="button">Me</button>
+          </div>
+          <label class="row" style="gap: 8px" id="owned-row"
+            ><input name="owned" type="checkbox" checked /> Also give it to every server they own</label
+          >
+        </div>
+        <label
+          >Variant<span class="hint">1 is on for most. Some experiments have more.</span
+          ><input name="variant" type="number" min="1" max="1000" value="1"
+        /></label>
+        <label
+          >Experiments<input name="filter" autocomplete="off" placeholder="Filter, for example profile"
+        /></label>
+        <div class="row" style="gap: 8px">
+          <span id="picked-count" class="muted"></span
+          ><button class="btn small ghost" id="picked-clear" type="button" style="margin-left: auto">
+            Clear
+          </button>
+        </div>
+        <div id="exp-list" style="max-height: 320px; overflow: auto" class="stack"></div>
+        <div class="form-actions"><button class="btn primary" type="submit">Grant</button></div>
+      </form>
+    `,
+  );
+  if (!body) return;
+  const form = $("#grant-form", body);
+  const label = () => {
+    $("#target-label").textContent = target.label;
+    $("#picked-count").textContent = `${picked.size} selected`;
+    $("#target-box").hidden = form.kind.value === "global";
+    $("#target-noun").textContent = form.kind.value === "user" ? "user" : "server";
+    $("#owned-row").hidden = form.kind.value !== "user";
+  };
+  const list = () => {
+    const q = form.filter.value.toLowerCase();
+    const shown = catalog.filter((n) => n.includes(q) || picked.has(n)).slice(0, 200);
+    mount(
+      $("#exp-list"),
+      shown.length
+        ? html`${shown.map((n) => html`<label class="row" style="gap:8px"><input type="checkbox" data-name="${n}" ${picked.has(n) ? "checked" : ""} /> ${n}</label>`)}`
+        : html`
+            <p class="muted">No match. You can type a name exactly and press Enter.</p>
+          `,
+    );
+    for (const c of $$("[data-name]", body))
+      c.addEventListener("change", () => {
+        if (c.checked) picked.add(c.dataset.name);
+        else picked.delete(c.dataset.name);
+        label();
+      });
+  };
+  form.filter.addEventListener("input", list);
+  form.filter.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && /^[\w.-]{3,128}$/.test(form.filter.value)) {
+      e.preventDefault();
+      picked.add(form.filter.value);
+      label();
+      list();
+    }
+  });
+  $("#picked-clear").addEventListener("click", () => {
+    picked.clear();
+    label();
+    list();
+  });
+  const search = debounce(async () => {
+    const q = form.search.value.trim();
+    const kind = form.kind.value;
+    if (!q)
+      return mount(
+        $("#target-results"),
+        html`
+
+        `,
+      );
+    const res = await api(
+      `/admin/${kind === "user" ? "users" : "guilds"}?${new URLSearchParams({ q, limit: 6 })}`,
+    ).catch(() => ({}));
+    const found = kind === "user" ? (res.users ?? []) : (res.guilds ?? []);
+    const nameOf = (f) => (kind === "user" ? userName(f) : f.name);
+    mount(
+      $("#target-results"),
+      html`${found.map((f) => html`<button type="button" class="btn ghost" data-pick="${f.id}" data-label="${nameOf(f)}">${nameOf(f)} <span class="muted">${f.id}</span></button>`)}`,
+    );
+    for (const b of $$("[data-pick]", body))
+      b.addEventListener("click", () => {
+        target = { kind, id: b.dataset.pick, label: `${b.dataset.label} (${b.dataset.pick})` };
+        label();
+      });
+  });
+  form.search.addEventListener("input", search);
+  form.kind.addEventListener("change", () => {
+    target =
+      form.kind.value === "user"
+        ? { kind: "user", id: "@me", label: "Me" }
+        : { kind: form.kind.value, id: "", label: "Search for a server" };
+    form.search.value = "";
+    mount(
+      $("#target-results"),
+      html`
+
+      `,
+    );
+    label();
+  });
+  $("#target-me").addEventListener("click", () => {
+    form.kind.value = "user";
+    target = { kind: "user", id: "@me", label: "Me" };
+    label();
+  });
+  label();
+  list();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const kind = form.kind.value;
+    if (!picked.size) return toast("Pick at least one experiment.", "error");
+    if (kind !== "global" && !target.id) return toast("Choose who to give it to.", "error");
+    const done = await act(
+      $("button[type=submit]", form),
+      async () => {
+        for (const name of picked)
+          await api("/admin/experiments", {
+            method: "PUT",
+            body: {
+              target: kind,
+              id: kind === "global" ? undefined : target.id,
+              name,
+              variant: Number(form.variant.value) || 1,
+              include_owned_guilds: kind === "user" && form.owned.checked,
+            },
+          });
+        return true;
+      },
+      `Granted ${picked.size} ${picked.size === 1 ? "experiment" : "experiments"}`,
+    );
+    if (done) {
+      closeDrawer();
+      refresh();
+    }
+  });
+}
+
+/* ---------- games ---------- */
+
+// art lives where the client looks for game art: app-icons/<game id>/<hash>
+const gameArt = (g, hash, cls = "") =>
+  hash
+    ? html`<img class="avatar square ${cls}" src="/app-icons/${g.id}/${hash}.png?size=128" alt="" loading="lazy" />`
+    : html`<span class="avatar square ${cls}">${initials(g.name)}</span>`;
+
+async function renderGames(view) {
+  const games = await api("/admin/games");
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Games</h1>
+                    <p class="muted">
+                        Games you add here show up next to the built-in game list wherever people pick games, such as the games on their profile or their server's profile. Open
+                        clients see new games in search right away; their full game list refreshes within a few hours.
+                    </p>
+                </div>
+                <button class="btn primary" id="new-game" type="button">Add game</button>
+            </div>
+            ${
+              games.length
+                ? html`<div class="table-wrap">
+                          <table>
+                              <thead>
+                                  <tr>
+                                      <th>Game</th>
+                                      <th class="hide-sm">Also found by</th>
+                                      <th class="hide-sm">Added</th>
+                                  </tr>
+                              </thead>
+                              <tbody>
+                                  ${games.map(
+                                    (g) =>
+                                      html`<tr data-id="${g.id}">
+                                              <td>
+                                                  <div class="ident">${gameArt(g, g.icon_hash)}<strong>${g.name}</strong></div>
+                                              </td>
+                                              <td class="hide-sm">
+                                                  ${
+                                                    g.aliases.length
+                                                      ? html`<span class="muted">${g.aliases.join(", ")}</span>`
+                                                      : html`
+                                                          <span class="muted">—</span>
+                                                        `
+                                                  }
+                                              </td>
+                                              <td class="hide-sm"><span class="muted">${fmtDate(g.created_at)}</span></td>
+                                          </tr>`,
+                                  )}
+                              </tbody>
+                          </table>
+                      </div>`
+                : html`
+                    <div class="card empty">
+                      No custom games yet. Add one so people can put it on their profile or server.
+                    </div>
+                  `
+            }
+        `,
+  );
+  const refresh = () => renderGames(view);
+  $("#new-game").addEventListener("click", () => openGame(null, refresh));
+  for (const row of $$("tbody tr", view))
+    row.addEventListener("click", () =>
+      openGame(
+        games.find((g) => g.id === row.dataset.id),
+        refresh,
+      ),
+    );
+}
+
+function openGame(game, refresh) {
+  // undefined keeps the saved art, null removes it, a data: URI replaces it
+  const art = { icon: undefined, cover: undefined };
+  const body = openDrawer(
+    game ? "Edit game" : "Add game",
+    html`
+            <form id="game-form" class="stack">
+                <div class="card row" style="gap:12px">
+                    <span id="game-preview"></span>
+                    <div class="grow">
+                        <strong id="game-preview-name">${game?.name ?? "Game name"}</strong>
+                        <div class="muted">How it looks in game pickers and on profiles.</div>
+                    </div>
+                </div>
+                <label>Name<input name="name" required maxlength="100" value="${game?.name ?? ""}" placeholder="My Game" /></label>
+                <label
+                    >Also found by<span class="hint">Optional. Other names people might search for, separated by commas.</span
+                    ><input name="aliases" value="${(game?.aliases ?? []).join(", ")}" placeholder="MG, My Game Remastered"
+                /></label>
+                <div class="form-grid">
+                    <div class="stack">
+                        <label
+                            >Icon<span class="hint">Square image, at least 256×256.</span
+                            ><input name="icon" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                        /></label>
+                        ${
+                          game?.icon_hash
+                            ? html`
+                                <button class="btn small" type="button" data-remove="icon">Remove icon</button>
+                              `
+                            : ""
+                        }
+                    </div>
+                    <div class="stack">
+                        <label
+                            >Cover art<span class="hint">Optional. A tall box-art style image, like 600×800.</span
+                            ><input name="cover" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                        /></label>
+                        ${
+                          game?.cover_image_hash
+                            ? html`
+                                <button class="btn small" type="button" data-remove="cover">Remove cover art</button>
+                              `
+                            : ""
+                        }
+                    </div>
+                </div>
+                <div class="form-actions">
+                    ${
+                      game
+                        ? html`
+                            <button class="btn danger" id="game-delete" type="button" style="margin-right: auto">
+                              Delete game
+                            </button>
+                          `
+                        : ""
+                    }
+                    <button class="btn primary" type="submit">${game ? "Save game" : "Add game"}</button>
+                </div>
+            </form>
+        `,
+  );
+  if (!body) return;
+  const form = $("#game-form", body);
+  const preview = () => {
+    const icon =
+      art.icon === undefined
+        ? game?.icon_hash
+          ? `/app-icons/${game.id}/${game.icon_hash}.png?size=128`
+          : null
+        : art.icon;
+    const name = form.name.value || "Game name";
+    mount(
+      $("#game-preview"),
+      icon
+        ? html`<img class="avatar square large" src="${icon}" alt="" />`
+        : html`<span class="avatar square large">${initials(name)}</span>`,
+    );
+    $("#game-preview-name").textContent = name;
+  };
+  preview();
+  form.name.addEventListener("input", preview);
+
+  for (const key of ["icon", "cover"]) {
+    form[key].addEventListener("change", async () => {
+      const file = form[key].files[0];
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) {
+        form[key].value = "";
+        return toast("Game art has to be under 8 MB.", "error");
+      }
+      art[key] = await readAsDataUrl(file);
+      preview();
+    });
+  }
+  for (const btn of $$("[data-remove]", form))
+    btn.addEventListener("click", () => {
+      art[btn.dataset.remove] = null;
+      form[btn.dataset.remove].value = "";
+      btn.remove();
+      preview();
+    });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      name: form.name.value,
+      aliases: form.aliases.value
+        .split(",")
+        .map((alias) => alias.trim())
+        .filter(Boolean),
+    };
+    if (art.icon !== undefined && (game || art.icon)) payload.icon_data = art.icon;
+    if (art.cover !== undefined && (game || art.cover)) payload.cover_data = art.cover;
+    const done = await act(
+      $("button[type=submit]", form),
+      () =>
+        game
+          ? api(`/admin/games/${game.id}`, { method: "PATCH", body: payload })
+          : api("/admin/games", { method: "POST", body: payload }),
+      game ? "Game saved" : "Game added",
+    );
+    if (done) {
+      closeDrawer();
+      refresh();
+    }
+  });
+
+  $("#game-delete", body)?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    if (!(await confirmAction(`Delete "${game.name}"? Profiles and servers that list it stop showing it.`)))
+      return;
+    const done = await act(
+      confirmTarget,
+      () => api(`/admin/games/${game.id}`, { method: "DELETE" }),
+      "Game deleted",
+    );
+    if (done !== undefined) {
+      closeDrawer();
+      refresh();
+    }
+  });
+}
+
+
+/* ---------- sticker packs ---------- */
+
+const stickerPacksState = { data: null };
+const stickerFileToDataUri = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result || ""));
+  reader.onerror = () => reject(new Error("Could not read the selected sticker file."));
+  reader.readAsDataURL(file);
+});
+
+async function renderStickerPacks(view) {
+  const data = (stickerPacksState.data = await api("/admin/sticker-packs"));
+  const packs = data.packs || [];
+  mount(view, html`
+    <div class="page-head">
+      <div><h1>Sticker packs</h1><p class="muted">Manage packs and their stickers in the picker. Hidden packs stay in existing messages but are not shown in the picker.</p></div>
+      <button class="btn primary" id="sticker-new-pack" type="button">Create pack</button>
+    </div>
+    <div class="row"><span class="muted grow">${packs.length} / ${data.limits?.packs ?? 500} packs · up to ${data.limits?.stickers_per_pack ?? 200} stickers per pack</span><span class="badge">${data.import_enabled ? "Discord import enabled" : "Discord import disabled"}</span></div>
+    ${packs.length ? html`<div class="sticker-pack-list">${packs.map((pack) => html`
+      <article class="card sticker-pack-card" data-sticker-pack="${pack.id}">
+        <div class="row">
+          <div class="grow"><h2>${pack.name}</h2><p class="muted">${pack.description || "No description"}</p></div>
+          <span class="badge">${pack.hidden ? "Hidden" : "Visible"}</span>
+          <button class="btn" type="button" data-edit-sticker-pack="${pack.id}">Manage</button>
+        </div>
+        <div class="row muted"><span>${pack.stickers.length} sticker${pack.stickers.length === 1 ? "" : "s"}</span><span>Position ${pack.position}</span><span>ID ${pack.id}</span></div>
+        ${pack.stickers.length ? html`<div class="sticker-grid">${pack.stickers.slice(0, 8).map((sticker) => html`<div class="sticker-tile"><img class="sticker-thumb" src="${sticker.url}" alt="${sticker.name}" loading="lazy" /><span>${sticker.name}</span></div>`)}</div>` : html`<p class="muted">No stickers yet.</p>`}
+      </article>` )}</div>` : html`<div class="card empty">No sticker packs exist yet. Create a pack and upload its first sticker.</div>`}
+  `);
+  const refresh = () => renderStickerPacks(view);
+  $("#sticker-new-pack", view)?.addEventListener("click", () => openStickerPack(null, refresh));
+  for (const button of $$('[data-edit-sticker-pack]', view)) {
+    button.addEventListener("click", () => {
+      const pack = packs.find((candidate) => candidate.id === button.dataset.editStickerPack);
+      if (pack) openStickerPack(pack, refresh);
+    });
+  }
+}
+
+function openStickerPack(pack, refresh) {
+  const creating = !pack;
+  const existingStickers = pack?.stickers || [];
+  const body = openDrawer(creating ? "Create sticker pack" : `Manage ${pack.name}`, html`
+    <div class="stack">
+      <form id="sticker-pack-form" class="stack">
+        <label>Pack name<input name="name" required maxlength="100" value="${pack?.name || ""}" placeholder="Community stickers" /></label>
+        <label>Description<textarea name="description" rows="2" maxlength="500">${pack?.description || ""}</textarea></label>
+        <label>Position<input name="position" type="number" step="1" value="${pack?.position ?? 0}" /></label>
+        <label class="toggle"><input name="hidden" type="checkbox" ${pack?.hidden ? raw("checked") : ""} /><span>Hide this pack from the sticker picker</span></label>
+        ${creating ? "" : html`<label>Cover sticker<select name="cover_sticker_id"><option value="">Use the first sticker</option>${existingStickers.map((sticker) => html`<option value="${sticker.id}" ${pack.cover_sticker_id === sticker.id ? raw("selected") : ""}>${sticker.name}</option>`)}</select></label>`}
+        <div class="form-actions"><button class="btn primary" type="submit">${creating ? "Create pack" : "Save pack"}</button></div>
+      </form>
+      ${creating ? "" : html`
+        <section class="stack"><div class="row"><h3 class="grow">Stickers (${existingStickers.length})</h3></div>
+          ${existingStickers.length ? html`<div class="sticker-grid">${existingStickers.map((sticker) => html`
+            <article class="sticker-tile"><img class="sticker-thumb large" src="${sticker.url}" alt="${sticker.name}" loading="lazy"/><strong>${sticker.name}</strong><span class="muted">${sticker.tags || "No tags"}</span><div class="row"><button class="btn small" type="button" data-edit-sticker="${sticker.id}">Edit</button><button class="btn small danger" type="button" data-delete-sticker="${sticker.id}">Delete</button></div></article>` )}</div>` : html`<p class="muted">This pack has no stickers yet.</p>`}
+          <form id="sticker-create-form" class="stack card">
+            <h3>Add a sticker</h3>
+            <label>Name<input name="name" required minlength="2" maxlength="30" placeholder="Happy cat" /></label>
+            <label>Description<input name="description" maxlength="100" /></label>
+            <label>Search tags<input name="tags" maxlength="200" placeholder="cat, happy, smile" /></label>
+            <label>Artwork<span class="hint">PNG, APNG, GIF, WebP or a self-contained Lottie JSON file; max 4 MiB.</span><input name="file" type="file" accept="image/png,image/apng,image/gif,image/webp,application/json,.json" required /></label>
+            <label>Sort position<input name="sort_value" type="number" step="1" placeholder="Auto" /></label>
+            <button class="btn primary" type="submit">Upload sticker</button>
+          </form>
+        </section>
+        <button class="btn danger" id="sticker-delete-pack" type="button">Delete this pack</button>
+      `}
+    </div>
+  `);
+  if (!body) return;
+  const packForm = $("#sticker-pack-form", body);
+  packForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const get = (name) => form.elements.namedItem(name);
+    const payload = {
+      name: get("name").value.trim(),
+      description: get("description").value.trim(),
+      position: Number(get("position").value || 0),
+      hidden: Boolean(get("hidden").checked),
+    };
+    if (!creating) payload.cover_sticker_id = get("cover_sticker_id").value || null;
+    const result = await act($("button[type=submit]", form), () => api(
+      creating ? "/admin/sticker-packs" : `/admin/sticker-packs/${encodeURIComponent(pack.id)}`,
+      { method: creating ? "POST" : "PATCH", body: payload },
+    ), creating ? "Sticker pack created" : "Sticker pack saved");
+    if (result) { closeDrawer({ discard: true }); refresh(); }
+  });
+  if (creating) return;
+
+  const stickerForm = $("#sticker-create-form", body);
+  stickerForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = form.elements.namedItem("file").files?.[0];
+    if (!file) { toast("Choose a sticker artwork file first.", "error"); return; }
+    try {
+      const payload = {
+        name: form.elements.namedItem("name").value.trim(),
+        description: form.elements.namedItem("description").value.trim(),
+        tags: form.elements.namedItem("tags").value.trim(),
+        file_data: await stickerFileToDataUri(file),
+      };
+      const sort = form.elements.namedItem("sort_value").value;
+      if (sort !== "") payload.sort_value = Number(sort);
+      const result = await act($("button[type=submit]", form), () => api(`/admin/sticker-packs/${encodeURIComponent(pack.id)}/stickers`, { method: "POST", body: payload }), "Sticker uploaded");
+      if (result) { closeDrawer({ discard: true }); refresh(); }
+    } catch (error) { toast(error.message || "Sticker upload failed", "error"); }
+  });
+
+  $("#sticker-delete-pack", body)?.addEventListener("click", async (event) => { const confirmTarget = event.currentTarget; const confirmSubmitter = event.submitter;
+    if (!(await confirmAction(`Delete "${pack.name}" and all ${existingStickers.length} stickers in it?`))) return;
+    const result = await act(confirmTarget, () => api(`/admin/sticker-packs/${encodeURIComponent(pack.id)}`, { method: "DELETE" }), "Sticker pack deleted");
+    if (result !== undefined) { closeDrawer({ discard: true }); refresh(); }
+  });
+  for (const button of $$('[data-delete-sticker]', body)) {
+    button.addEventListener("click", async () => {
+      const sticker = existingStickers.find((candidate) => candidate.id === button.dataset.deleteSticker);
+      if (!sticker || !(await confirmAction(`Delete sticker "${sticker.name}"?`))) return;
+      const result = await act(button, () => api(`/admin/sticker-packs/${encodeURIComponent(pack.id)}/stickers/${encodeURIComponent(sticker.id)}`, { method: "DELETE" }), "Sticker deleted");
+      if (result !== undefined) { closeDrawer({ discard: true }); refresh(); }
+    });
+  }
+  for (const button of $$('[data-edit-sticker]', body)) {
+    button.addEventListener("click", () => {
+      const sticker = existingStickers.find((candidate) => candidate.id === button.dataset.editSticker);
+      if (sticker) openStickerEditor(pack, sticker, refresh);
+    });
+  }
+}
+
+function openStickerEditor(pack, sticker, refresh) {
+  const body = openDrawer(`Edit ${sticker.name}`, html`
+    <form id="sticker-edit-form" class="stack">
+      <div class="row"><img class="sticker-thumb large" src="${sticker.url}" alt=""/><div class="grow"><strong>${sticker.name}</strong><p class="muted">Sticker ID ${sticker.id}</p></div></div>
+      <label>Name<input name="name" minlength="2" maxlength="30" required value="${sticker.name}" /></label>
+      <label>Description<input name="description" maxlength="100" value="${sticker.description || ""}" /></label>
+      <label>Search tags<input name="tags" maxlength="200" value="${sticker.tags || ""}" /></label>
+      <label>Sort position<input name="sort_value" type="number" step="1" value="${sticker.sort_value ?? 0}" /></label>
+      <label>Replace artwork (optional)<input name="file" type="file" accept="image/png,image/apng,image/gif,image/webp,application/json,.json" /></label>
+      <button class="btn primary" type="submit">Save sticker</button>
+    </form>
+  `);
+  if (!body) return;
+  $("#sticker-edit-form", body).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    try {
+      const payload = {
+        name: form.elements.namedItem("name").value.trim(),
+        description: form.elements.namedItem("description").value.trim(),
+        tags: form.elements.namedItem("tags").value.trim(),
+        sort_value: Number(form.elements.namedItem("sort_value").value || 0),
+      };
+      const file = form.elements.namedItem("file").files?.[0];
+      if (file) payload.file_data = await stickerFileToDataUri(file);
+      const result = await act($("button[type=submit]", form), () => api(`/admin/sticker-packs/${encodeURIComponent(pack.id)}/stickers/${encodeURIComponent(sticker.id)}`, { method: "PATCH", body: payload }), "Sticker saved");
+      if (result) { closeDrawer({ discard: true }); refresh(); }
+    } catch (error) { toast(error.message || "Sticker save failed", "error"); }
+  });
+}
+
+
+/* ---------- store ---------- */
+
+const STORE_TYPES = [
+  [0, "Avatar decoration", "Drawn around the avatar."],
+  [2, "Nameplate", "Shown behind the name in member lists and DMs."],
+  [1, "Profile effect", "Plays over the profile card."],
+  [3, "Profile frame", "Wraps the profile card."],
+];
+const storeTypeName = (type) => STORE_TYPES.find(([t]) => t === type)?.[1] ?? "Item";
+const IMAGE_TYPES = "image/png,image/apng,image/gif,image/webp,image/jpeg,image/avif";
+// art goes up as JSON, and the API takes bodies up to 10 MB
+const MAX_ART_BYTES = 7 * 1024 * 1024;
+
+const storeState = { data: null };
+
+async function renderStore(view) {
+  const data = (storeState.data = await api("/admin/store"));
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Store</h1>
+                    <p class="muted">
+                        Packs of avatar decorations, nameplates, profile effects and profile frames people can pick up for free in the shop. Your packs come first, then the ones
+                        mirrored from Discord. Edit pack details and artwork, or hide packs from the shop. Your edits affect this instance’s shop.
+                    </p>
+                </div>
+                <button class="btn primary" id="new-pack" type="button">Add pack</button>
+            </div>
+            <div class="stack">
+                <h2>Your packs</h2>
+                ${
+                  data.packs.length
+                    ? html`<div class="table-wrap">
+                              <table>
+                                  <thead>
+                                      <tr>
+                                          <th>Pack</th>
+                                          <th class="hide-sm">Items</th>
+                                      </tr>
+                                  </thead>
+                                  <tbody>
+                                      ${data.packs.map(
+                                        (p) =>
+                                          html`<tr data-pack="${p.id}">
+                                                  <td>
+                                                      <div class="ident">
+                                                          ${
+                                                            p.logo || p.banner
+                                                              ? html`<img class="avatar square" src="${p.logo || p.banner}" alt="" loading="lazy" style="object-fit:cover" />`
+                                                              : html`<span class="avatar square">${initials(p.name)}</span>`
+                                                          }
+                                                          <div>
+                                                              <button class="btn small" type="button" aria-label="Edit ${p.name}">${p.name}</button
+                                                              ><span class="muted">${p.summary || "No summary"}</span>
+                                                          </div>
+                                                      </div>
+                                                  </td>
+                                                  <td class="hide-sm">
+                                                      <span class="badges"
+                                                          >${STORE_TYPES.map(([type, name]) => {
+                                                            const count = p.items.filter(
+                                                              (i) => i.type === type,
+                                                            ).length;
+                                                            return count
+                                                              ? html`<span class="badge">${count} ${name.toLowerCase()}${count === 1 ? "" : "s"}</span>`
+                                                              : "";
+                                                          })}${
+                                                            p.items.length
+                                                              ? ""
+                                                              : html`
+                                                                  <span class="muted">Empty</span>
+                                                                `
+                                                          }</span
+                                                      >
+                                                  </td>
+                                              </tr>`,
+                                      )}
+                                  </tbody>
+                              </table>
+                          </div>`
+                    : html`
+                        <div class="card empty">
+                          No packs yet. Add one, then fill it with decorations, nameplates, effects and frames.
+                        </div>
+                      `
+                }
+                <h2>Packs from Discord</h2>
+                <p class="muted" style="margin:0">Turn a pack off to take it out of the shop. People who already have its items keep them.</p>
+                <div class="card stack" style="gap:0;padding:0">
+                    ${data.builtin.map(
+                      (b) =>
+                        html`<div class="list-item" style="padding:10px 16px">
+                                <label class="toggle grow"
+                                    ><input type="checkbox" data-builtin="${b.sku_id}" ${b.hidden ? "" : raw("checked")} /><span
+                                        ><strong>${b.name}</strong
+                                        ><span class="hint">${b.items} ${b.items === 1 ? "item" : "items"}${b.customized ? " · Customized" : ""}</span></span
+                                    ></label
+                                >
+                                <button class="btn small" type="button" data-edit-builtin="${b.sku_id}" aria-label="Edit ${b.name}">Edit pack</button>
+                            </div>`,
+                    )}
+                </div>
+            </div>
+        `,
+  );
+  const refresh = () => renderStore(view);
+  $("#new-pack").addEventListener("click", () => openPack(null, refresh));
+  for (const row of $$("tr[data-pack]", view))
+    row.addEventListener("click", () => openPack(row.dataset.pack, refresh));
+  for (const button of $$("[data-edit-builtin]", view))
+    button.addEventListener("click", () => openBuiltinPack(button.dataset.editBuiltin, refresh));
+  for (const box of $$("[data-builtin]", view))
+    box.addEventListener("change", async () => {
+      const done = await act(
+        null,
+        () =>
+          api(`/admin/store/builtin/${box.dataset.builtin}`, {
+            method: "PATCH",
+            body: { hidden: !box.checked },
+          }),
+        box.checked ? "Back in the shop" : "Taken out of the shop",
+      );
+      if (!done) box.checked = !box.checked;
+    });
+}
+
+// reads a picked file as a data: URI, refusing ones too big to send
+async function pickArt(input) {
+  const file = input.files[0];
+  if (!file) return undefined;
+  if (file.size > MAX_ART_BYTES) {
+    input.value = "";
+    toast("Files have to be under 7 MB.", "error");
+    return undefined;
+  }
+  return readAsDataUrl(file);
+}
+
+function artField(name, label, hint, current, { accept = IMAGE_TYPES, removable = true } = {}) {
+  const isVideo = current && /\/video\?/.test(current);
+  return html`<div class="stack" style="gap:6px">
+        <label>${label}${hint ? html`<span class="hint">${hint}</span>` : ""}<input type="file" data-art="${name}" accept="${accept}" /></label>
+        <div class="row" style="gap:8px" data-art-preview="${name}">
+            ${
+              current
+                ? html`${
+                    isVideo
+                      ? html`<video src="${current}" autoplay loop muted playsinline style="max-height:64px;max-width:220px;border-radius:6px"></video>`
+                      : html`<img src="${current}" alt="" style="max-height:64px;max-width:220px;border-radius:6px" />`
+                  }
+                      ${removable ? html`<button class="btn small" type="button" data-art-remove="${name}">Remove</button>` : ""}`
+                : html`
+                    <span class="muted">Nothing uploaded</span>
+                  `
+            }
+        </div>
+    </div>`;
+}
+
+function openBuiltinPack(skuId, refresh) {
+  const pack = storeState.data.builtin.find((item) => item.sku_id === skuId);
+  if (!pack) return;
+  const art = {};
+  const body = openDrawer(
+    `Edit ${pack.name}`,
+    html`<form class="stack" id="builtin-pack-form">
+            <p class="muted">
+                Customize this pack for your instance. Restore defaults to use its original details and artwork again. Existing owners keep their items when you hide the pack.
+            </p>
+            <label>Name<input name="name" value="${pack.name}" required maxlength="100" /></label>
+            <label>Summary<textarea name="summary" maxlength="500" rows="2">${pack.summary ?? ""}</textarea></label>
+            <label
+                >Order<input name="position" type="number" step="1" min="-2147483648" max="2147483647" value="${pack.position ?? 0}" /><span class="hint"
+                    >Lower numbers appear first among packs from Discord.</span
+                ></label
+            >
+            <label class="toggle"><input name="visible" type="checkbox" ${pack.hidden ? "" : raw("checked")} /><span>Show in the shop</span></label>
+            ${artField("banner", "Banner", "Upload artwork to replace the original banner on this instance.", pack.banner)}
+            ${artField("logo", "Logo", "Upload artwork to replace the original logo on this instance.", pack.logo)}
+            <div class="form-actions">
+                <button class="btn" data-reset-builtin type="button">Restore defaults</button><button class="btn primary" type="submit">Save pack</button>
+            </div>
+        </form>`,
+  );
+  if (!body) return;
+  const form = $("form", body);
+  for (const input of $$("[data-art]", form))
+    input.addEventListener("change", async () => (art[input.dataset.art] = await pickArt(input)));
+  for (const button of $$("[data-art-remove]", form)) {
+    button.textContent = "Restore original";
+    button.addEventListener("click", () => {
+      art[button.dataset.artRemove] = null;
+      form.dataset.dirty = "true";
+      mount(
+        button.parentElement,
+        html`
+          <span class="muted">Original artwork restored when you save</span>
+        `,
+      );
+    });
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fields = form.elements;
+    const payload = {
+      name: fields.namedItem("name").value,
+      summary: fields.namedItem("summary").value,
+      position: Number(fields.namedItem("position").value),
+      hidden: !fields.namedItem("visible").checked,
+    };
+    for (const slot of ["banner", "logo"])
+      if (art[slot] !== undefined) payload[`${slot}_data`] = art[slot];
+    const saved = await act(
+      $("button[type=submit]", form),
+      () => api(`/admin/store/builtin/${skuId}`, { method: "PATCH", body: payload }),
+      "Pack saved",
+    );
+    if (saved) {
+      await refresh();
+      if (!body.isConnected || $("#drawer").hidden) return;
+      openBuiltinPack(skuId, refresh);
+    }
+  });
+  $("[data-reset-builtin]", form).addEventListener("click", async (event) => { const confirmTarget = event.currentTarget; const confirmSubmitter = event.submitter;
+    if (!(await confirmAction(`Restore the original details and artwork for "${pack.name}"?`))) return;
+    const saved = await act(
+      confirmTarget,
+      () => api(`/admin/store/builtin/${skuId}`, { method: "PATCH", body: { reset: true } }),
+      "Pack defaults restored",
+    );
+    if (saved) {
+      await refresh();
+      if (!body.isConnected || $("#drawer").hidden) return;
+      openBuiltinPack(skuId, refresh);
+    }
+  });
+}
+
+async function openPack(packId, refresh) {
+  const pack = packId ? storeState.data.packs.find((p) => p.id === packId) : null;
+  const art = {};
+  const body = openDrawer(
+    pack ? pack.name : "Add pack",
+    html`
+            <form id="pack-form" class="stack">
+                <label>Name<input name="name" required maxlength="100" value="${pack?.name ?? ""}" placeholder="Spooky Season" /></label>
+                <label
+                    >Summary<span class="hint">Optional. Shown under the name in the shop.</span><textarea name="summary" maxlength="500" rows="2">${pack?.summary ?? ""}</textarea>
+                </label>
+                <label
+                    >Order<span class="hint">Lower numbers come first in the shop. The first pack is the big one at the top.</span
+                    ><input name="position" type="number" step="1" value="${pack?.position ?? 0}"
+                /></label>
+                ${artField("banner", "Banner", "A wide image across the top of the pack, around 1280×300.", pack?.banner)}
+                ${artField("logo", "Logo", "Optional. Shown on the banner.", pack?.logo)}
+                <div class="form-actions">
+                    ${
+                      pack
+                        ? html`
+                            <button class="btn danger" id="pack-delete" type="button" style="margin-right: auto">
+                              Delete pack
+                            </button>
+                          `
+                        : ""
+                    }
+                    <button class="btn primary" type="submit">${pack ? "Save pack" : "Add pack"}</button>
+                </div>
+            </form>
+            ${
+              pack
+                ? html`<div class="stack" style="margin-top:20px">
+                          <div class="row" style="justify-content:space-between">
+                              <h3 style="margin:0">Items</h3>
+                              <button class="btn small primary" id="item-new" type="button">Add item</button>
+                          </div>
+                          ${
+                            pack.items.length
+                              ? html`<div class="card stack" style="gap:0;padding:0">
+                                        ${pack.items.map(
+                                          (item) =>
+                                            html`<div class="list-item" style="padding:10px 16px;cursor:pointer" data-item="${item.id}">
+                                                    <div class="ident grow">
+                                                        ${itemThumb(item)}
+                                                        <div><strong>${item.name}</strong><span class="muted">${storeTypeName(item.type)}</span></div>
+                                                    </div>
+                                                </div>`,
+                                        )}
+                                    </div>`
+                              : html`
+                                  <p class="muted" style="margin: 0">No items yet.</p>
+                                `
+                          }
+                      </div>`
+                : ""
+            }
+        `,
+  );
+  if (!body) return;
+  const form = $("#pack-form", body);
+  for (const input of $$("[data-art]", form))
+    input.addEventListener("change", async () => (art[input.dataset.art] = await pickArt(input)));
+  for (const btn of $$("[data-art-remove]", form))
+    btn.addEventListener("click", () => {
+      art[btn.dataset.artRemove] = null;
+      form.dataset.dirty = "true";
+      mount(
+        btn.parentElement,
+        html`
+          <span class="muted">Removed when you save</span>
+        `,
+      );
+    });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      name: form.name.value,
+      summary: form.summary.value,
+      position: Number(form.position.value) || 0,
+    };
+    for (const slot of ["banner", "logo"])
+      if (art[slot] !== undefined && (pack || art[slot])) payload[`${slot}_data`] = art[slot];
+    const saved = await act(
+      $("button[type=submit]", form),
+      () =>
+        pack
+          ? api(`/admin/store/packs/${pack.id}`, { method: "PATCH", body: payload })
+          : api("/admin/store/packs", { method: "POST", body: payload }),
+      pack ? "Pack saved" : "Pack added",
+    );
+    if (saved) {
+      await refresh();
+      if (!body.isConnected || $("#drawer").hidden) return;
+      openPack(saved.id, refresh);
+    }
+  });
+  $("#pack-delete", body)?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    if (
+      !(await confirmAction(
+        `Delete "${pack.name}" and its ${pack.items.length} ${pack.items.length === 1 ? "item" : "items"}? People who have them stop seeing them.`,
+      ))
+    )
+      return;
+    const done = await act(
+      confirmTarget,
+      () => api(`/admin/store/packs/${pack.id}`, { method: "DELETE" }),
+      "Pack deleted",
+    );
+    if (done !== undefined) {
+      closeDrawer();
+      refresh();
+    }
+  });
+  $("#item-new", body)?.addEventListener("click", () => openStoreItem(pack, null, refresh));
+  for (const row of $$("[data-item]", body))
+    row.addEventListener("click", () =>
+      openStoreItem(
+        pack,
+        pack.items.find((i) => i.id === row.dataset.item),
+        refresh,
+      ),
+    );
+}
+
+const itemThumb = (item) => {
+  const src =
+    item.art.image ??
+    item.art.static ??
+    item.art.thumbnail ??
+    item.art.effect ??
+    item.art.front_top ??
+    item.art.front_bottom ??
+    item.art.back_top;
+  return src
+    ? html`<img class="avatar square" src="${src}" alt="" loading="lazy" style="object-fit:contain;background:var(--bg-2, #111)" />`
+    : html`
+        <span class="avatar square">?</span>
+      `;
+};
+
+function storeItemFields(type, item) {
+  const { palettes, sizes } = storeState.data;
+  const a = item?.art ?? {};
+  switch (type) {
+    case 0:
+      return artField(
+        "image",
+        "Decoration",
+        "A square PNG, APNG, GIF or WebP, 288×288. It's drawn over the avatar, so leave the middle transparent.",
+        a.image,
+        {
+          removable: false,
+        },
+      );
+    case 2:
+      return html`<label
+                    >Color<span class="hint">The background behind the name.</span
+                    ><select name="palette">
+                        ${options(
+                          palettes.map((p) => [p, p.replace("_", " ")]),
+                          item?.palette ?? "violet",
+                        )}
+                    </select></label
+                >
+                ${artField("static", "Still image", "A wide PNG, 448×84. Shown when it isn't animating.", a.static, { accept: "image/png,image/webp,image/jpeg,image/avif", removable: false })}
+                ${artField("motion", "Animation", "Optional. A WebM video, or an animated PNG or GIF, the same size.", a.motion, { accept: `video/webm,video/mp4,${IMAGE_TYPES}` })}`;
+    case 1:
+      return html`${artField("effect", "Effect", `An animated PNG, GIF or WebP, ${sizes.effect.width}×${sizes.effect.height}, drawn over the whole profile card.`, a.effect, { removable: false })}
+                ${artField("thumbnail", "Thumbnail", "Optional. The preview in the shop and the effect picker. The effect itself is used otherwise.", a.thumbnail)}
+                ${artField("reduced", "Reduced motion", "Optional. A still image shown to people who turned animations off.", a.reduced)}
+                <div class="form-grid">
+                    <label
+                        >Length<span class="hint">One play of the animation, in milliseconds.</span
+                        ><input name="duration" type="number" min="100" max="60000" step="1" value="${item?.duration ?? 3000}"
+                    /></label>
+                    <label class="toggle"><input type="checkbox" name="loop" ${item?.loop === false ? "" : raw("checked")} /><span>Play on repeat</span></label>
+                </div>`;
+    case 3:
+      return html`<p class="muted" style="margin:0">
+                    Layers are ${sizes.frame.width}px wide: the ${sizes.frame.inner_width}px profile card plus the art past its sides. Top layers sit at the top of the card and
+                    bottom layers at the bottom; front layers go over the card and back layers behind it. At least one layer is needed.
+                </p>
+                <div class="form-grid">
+                    <label
+                        >Reaches above the card<span class="hint">How many pixels of the top layers stick out above the card.</span
+                        ><input name="overflow_top" type="number" min="0" max="2000" step="1" value="${item?.overflow_top ?? 280}"
+                    /></label>
+                    <label
+                        >Reaches below the card<span class="hint">How many pixels of the bottom layers stick out below it.</span
+                        ><input name="overflow_bottom" type="number" min="0" max="2000" step="1" value="${item?.overflow_bottom ?? 190}"
+                    /></label>
+                </div>
+                ${artField("front_top", "Front, top", "", a.front_top)} ${artField("front_bottom", "Front, bottom", "", a.front_bottom)}
+                ${artField("back_top", "Back, top", "", a.back_top)} ${artField("back_bottom", "Back, bottom", "", a.back_bottom)}`;
+    default:
+      return "";
+  }
+}
+
+function openStoreItem(pack, item, refresh) {
+  let type = item?.type ?? 0;
+  const art = {};
+  const body = openDrawer(
+    item ? `Edit ${storeTypeName(item.type).toLowerCase()}` : `Add to ${pack.name}`,
+    html`
+            <form id="store-item-form" class="stack">
+                ${
+                  item
+                    ? html`<label
+                              >Pack<select name="pack_id">
+                                  ${options(
+                                    storeState.data.packs.map((entry) => [entry.id, entry.name]),
+                                    item.pack_id,
+                                  )}</select
+                              ><span class="hint">Moving keeps the item and its artwork.</span></label
+                          >`
+                    : ""
+                }
+                ${
+                  item
+                    ? ""
+                    : html`<label
+                              >Type<select name="type">
+                                  ${options(
+                                    STORE_TYPES.map(([t, name]) => [String(t), name]),
+                                    "0",
+                                  )}</select
+                              ><span class="hint" id="store-type-hint">${STORE_TYPES[0][2]}</span></label
+                          >`
+                }
+                <label>Name<input name="name" required maxlength="100" value="${item?.name ?? ""}" placeholder="Pumpkin Crown" /></label>
+                <label
+                    >Summary<span class="hint">Optional. Shown in the shop; each type has a default.</span><input name="summary" maxlength="500" value="${item?.summary ?? ""}"
+                /></label>
+                <label
+                    >Description for screen readers<span class="hint">What it looks like, for people who can't see it.</span
+                    ><input name="label" maxlength="500" value="${item?.label ?? ""}"
+                /></label>
+                <label
+                    >Order in this pack<input name="position" type="number" step="1" min="-2147483648" max="2147483647" value="${item?.position ?? 0}" /><span class="hint"
+                        >Lower numbers appear first.</span
+                    ></label
+                >
+                <div class="stack" id="store-type-fields"></div>
+                <div class="form-actions">
+                    <button class="btn" id="store-item-back" type="button" style="margin-right:auto">Back to ${pack.name}</button>
+                    ${
+                      item
+                        ? html`
+                            <button class="btn danger" id="store-item-delete" type="button">Delete</button>
+                          `
+                        : ""
+                    }
+                    <button class="btn primary" type="submit">${item ? "Save" : "Add item"}</button>
+                </div>
+            </form>
+        `,
+  );
+  if (!body) return;
+  const form = $("#store-item-form", body);
+  const renderFields = () => {
+    for (const key of Object.keys(art)) delete art[key];
+    mount($("#store-type-fields", body), storeItemFields(type, item));
+    for (const input of $$("[data-art]", form))
+      input.addEventListener("change", async () => (art[input.dataset.art] = await pickArt(input)));
+    for (const btn of $$("[data-art-remove]", form))
+      btn.addEventListener("click", () => {
+        art[btn.dataset.artRemove] = null;
+        form.dataset.dirty = "true";
+        mount(
+          btn.parentElement,
+          html`
+            <span class="muted">Removed when you save</span>
+          `,
+        );
+      });
+  };
+  renderFields();
+  form.type?.addEventListener("change", () => {
+    type = Number(form.type.value);
+    $("#store-type-hint").textContent = STORE_TYPES.find(([t]) => t === type)?.[2] ?? "";
+    renderFields();
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      name: form.name.value,
+      summary: form.summary.value,
+      label: form.label.value,
+      position: Number(form.position.value),
+    };
+    if (item) payload.pack_id = form.pack_id.value;
+    if (!item) payload.type = type;
+    if (type === 2) payload.palette = form.palette.value;
+    if (type === 1)
+      Object.assign(payload, {
+        duration: Number(form.duration.value) || 3000,
+        loop: form.loop.checked,
+      });
+    if (type === 3)
+      Object.assign(payload, {
+        overflow_top: Number(form.overflow_top.value) || 0,
+        overflow_bottom: Number(form.overflow_bottom.value) || 0,
+      });
+    const changed = Object.fromEntries(
+      Object.entries(art).filter(([, v]) => v !== undefined && (item || v)),
+    );
+    if (Object.keys(changed).length) payload.art = changed;
+    const saved = await act(
+      $("button[type=submit]", form),
+      () =>
+        item
+          ? api(`/admin/store/items/${item.id}`, { method: "PATCH", body: payload })
+          : api(`/admin/store/packs/${pack.id}/items`, { method: "POST", body: payload }),
+      item ? "Item saved" : "Item added",
+    );
+    if (saved) {
+      await refresh();
+      if (!body.isConnected || $("#drawer").hidden) return;
+      openPack(saved.pack_id ?? pack.id, refresh);
+    }
+  });
+  $("#store-item-back", body).addEventListener("click", () => openPack(pack.id, refresh));
+  $("#store-item-delete", body)?.addEventListener("click", async (e) => { const confirmTarget = e.currentTarget; const confirmSubmitter = e.submitter;
+    if (!(await confirmAction(`Delete "${item.name}"? People who have it stop seeing it.`))) return;
+    const done = await act(
+      confirmTarget,
+      () => api(`/admin/store/items/${item.id}`, { method: "DELETE" }),
+      "Item deleted",
+    );
+    if (done !== undefined) {
+      await refresh();
+      if (!body.isConnected || $("#drawer").hidden) return;
+      openPack(pack.id, refresh);
+    }
+  });
+}
+
+/* ---------- server safety / moderation tools ---------- */
+
+const MODERATION_PRESETS = [
+  ["slurs", "Block hateful slurs", "Blocks common discriminatory slurs (including the N-word)."],
+  ["spam", "Block repeated spam", "Rejects repeat messages and common scam phrases."],
+  ["mentions", "Block mention raids", "Stops messages mentioning more than 5 people."],
+];
+
+async function loadServerModeration(guildId, drawer) {
+  const target = $("#server-moderation-body", drawer);
+  if (!target) return;
+  mount(target, html`<div class="spinner">Loading safety rules…</div>`);
+  try {
+    const [result, channels] = await Promise.all([
+      api(`/admin/guilds/${guildId}/moderation`),
+      api(`/admin/guilds/${guildId}/channels`),
+    ]);
+    if (!target.isConnected) return;
+    mount(target, html`
+      <label>Optional alert channel
+        <select id="moderation-alert-channel">
+          <option value="">Don't send alert messages</option>
+          ${channels.channels.filter((c) => c.type === 0 || c.type === 5).map((c) =>
+            html`<option value="${c.id}">#${c.name}</option>`)}
+        </select>
+        <span class="hint">Choose a text channel for AutoMod alerts. Logs appear below even without a channel.</span>
+      </label>
+      ${MODERATION_PRESETS.map(([key, title, description]) => html`
+        <div class="list-item" style="gap:12px;align-items:center;flex-wrap:wrap">
+          <div class="grow"><strong>${title}</strong><div class="muted">${description}</div></div>
+          <span class="badge ${result.presets[key]?.enabled ? "success" : ""}">${result.presets[key]?.enabled ? "On" : "Off"}</span>
+          <button class="btn small ${result.presets[key]?.enabled ? "ghost" : "primary"}" type="button" data-mod-preset="${key}" data-enabled="${result.presets[key]?.enabled ? "1" : "0"}">
+            ${result.presets[key]?.enabled ? "Disable" : "Enable"}
+          </button>
+        </div>`)}
+      ${result.other_rules.length ? html`<p class="muted">This server has ${result.other_rules.length} other custom AutoMod rule(s); these controls don't modify those rules.</p>` : ""}
+    `);
+    for (const button of $$('[data-mod-preset]', target)) {
+      button.addEventListener("click", async () => {
+        const enabled = button.dataset.enabled !== "1";
+        const alert_channel_id = $("#moderation-alert-channel", target).value || null;
+        const result = await act(button, () => api(`/admin/guilds/${guildId}/moderation/${button.dataset.modPreset}`, {
+          method: "PUT", body: { enabled, alert_channel_id },
+        }), enabled ? "Moderation filter enabled" : "Moderation filter disabled");
+        if (result) await loadServerModeration(guildId, drawer);
+      });
+    }
+  } catch (error) {
+    if (target.isConnected && error.status !== 499) mount(target, html`<p class="form-error">${error.message}</p>`);
+  }
+}
+
+async function loadServerMembers(guildId, drawer, after = null) {
+  const target = $("#server-members-body", drawer);
+  if (!target) return;
+  const search = $("#server-members-search", drawer);
+  const q = search ? search.value.trim() : "";
+  const list = $("#server-members-list", drawer);
+  mount(list ?? target, html`<div class="spinner">Loading members…</div>`);
+  try {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (after) params.set("after", after);
+    const result = await api(`/admin/guilds/${guildId}/members${params.size ? `?${params}` : ""}`);
+    const box = $("#server-members-list", drawer);
+    if (!box || !box.isConnected) return;
+    const canOpenUsers = !!state.overview?.access?.users;
+    mount(box, html`
+      <div class="muted">${fmtNumber(result.total)} ${result.total === 1 ? "member" : "members"}${q ? " match" : ""}${after ? " · next page" : ""}</div>
+      ${result.members.length ? result.members.map((m) => html`
+        <div class="list-item" style="gap:12px;align-items:center;flex-wrap:wrap">
+          <div class="ident grow">
+            ${avatar({ ...m, id: m.user_id })}
+            <div>
+              <strong class="row" style="gap:6px">${m.nick || userName(m)}${m.owner ? html`<span class="badge info">Owner</span>` : ""}${m.bot ? html`<span class="badge">Bot</span>` : ""}${m.timed_out_until ? html`<span class="badge warn">Timed out</span>` : ""}</strong>
+              <div class="muted">${m.nick ? `${userName(m)} · ` : ""}${userTag(m)} · ${m.user_id}</div>
+              <div class="muted">Joined ${fmtDate(m.joined_at)}</div>
+            </div>
+          </div>
+          ${canOpenUsers ? html`<button class="btn small ghost" data-open-member="${m.user_id}" type="button">Open account</button>` : ""}
+        </div>`) : html`<p class="muted">${q ? "No members match." : "This server has no members."}</p>`}
+      <div class="row" style="gap:8px">
+        ${after ? html`<button id="first-members" class="btn ghost" type="button">Back to first page</button>` : ""}
+        ${result.next_cursor ? html`<button id="next-members" class="btn ghost" type="button">Next ${PAGE_MEMBERS} members</button>` : ""}
+      </div>
+    `);
+    for (const button of $$("[data-open-member]", box)) button.addEventListener("click", () => openUser(button.dataset.openMember));
+    $("#next-members", box)?.addEventListener("click", () => loadServerMembers(guildId, drawer, result.next_cursor));
+    $("#first-members", box)?.addEventListener("click", () => loadServerMembers(guildId, drawer));
+  } catch (error) {
+    const box = $("#server-members-list", drawer);
+    if (box?.isConnected && error.status !== 499) mount(box, html`<p class="form-error">${error.message}</p>`);
+  }
+}
+
+const PAGE_MEMBERS = 50;
+
+async function loadServerBans(guildId, drawer, after = null) {
+  const target = $("#server-bans-body", drawer);
+  if (!target) return;
+  mount(target, html`<div class="spinner">Loading banned accounts…</div>`);
+  try {
+    const query = after ? `?after=${encodeURIComponent(after)}` : "";
+    const result = await api(`/admin/guilds/${guildId}/bans${query}`);
+    if (!target.isConnected) return;
+    mount(target, html`
+      <div class="muted">Showing up to 100 bans per page.</div>
+      ${result.bans.length ? result.bans.map((ban) => html`
+        <div class="list-item" style="gap:12px;align-items:center;flex-wrap:wrap">
+          <div class="ident grow">
+            ${avatar({ id: ban.user_id, username: ban.username, global_name: ban.global_name, discriminator: ban.discriminator, avatar: ban.avatar })}
+            <div>
+            <strong>${ban.global_name || ban.username || "Unknown account"}</strong>
+            <div class="muted">${ban.user_id}</div>
+            ${ban.reason ? html`<div class="muted">Reason: ${ban.reason}</div>` : ""}
+            </div>
+          </div>
+          <button class="btn small danger" data-unban="${ban.user_id}" type="button">Unban</button>
+        </div>`) : html`<p class="muted">No bans on this page.</p>`}
+      ${result.next_cursor ? html`<button id="next-bans" class="btn ghost" type="button">Next 100 bans</button>` : ""}
+      ${after ? html`<button id="first-bans" class="btn ghost" type="button">Back to first page</button>` : ""}
+    `);
+    for (const button of $$('[data-unban]', target)) {
+      button.addEventListener("click", async () => {
+        const ban = result.bans.find((b) => b.user_id === button.dataset.unban);
+        if (!ban || !(await confirmAction(`Remove the ban for ${ban.global_name || ban.username || ban.user_id} from this server?`))) return;
+        const response = await act(button, () => api(`/admin/guilds/${guildId}/bans/${ban.user_id}`, { method: "DELETE" }).then(() => true), "Member unbanned");
+        if (response) await loadServerBans(guildId, drawer, after);
+      });
+    }
+    $("#next-bans", target)?.addEventListener("click", () => loadServerBans(guildId, drawer, result.next_cursor));
+    $("#first-bans", target)?.addEventListener("click", () => loadServerBans(guildId, drawer));
+  } catch (error) {
+    if (target.isConnected && error.status !== 499) mount(target, html`<p class="form-error">${error.message}</p>`);
+  }
+}
+
+const AUDIT_ACTIONS = {
+  1: "Server updated", 10: "Channel created", 11: "Channel updated", 12: "Channel deleted",
+  13: "Channel permission added", 14: "Channel permission updated", 15: "Channel permission removed",
+  20: "Member kicked", 21: "Members pruned", 22: "Member banned", 23: "Member unbanned", 24: "Member updated",
+  25: "Member roles changed", 26: "Member moved in voice", 27: "Member disconnected from voice", 28: "Bot added",
+  30: "Role created", 31: "Role updated", 32: "Role removed",
+  40: "Invite created", 41: "Invite updated", 42: "Invite deleted",
+  50: "Webhook created", 51: "Webhook updated", 52: "Webhook deleted",
+  60: "Emoji added", 61: "Emoji updated", 62: "Emoji removed",
+  72: "Message deleted", 73: "Messages bulk deleted", 74: "Message pinned", 75: "Message unpinned",
+  80: "Integration added", 81: "Integration updated", 82: "Integration removed",
+  83: "Stage started", 84: "Stage updated", 85: "Stage ended",
+  90: "Sticker added", 91: "Sticker updated", 92: "Sticker removed",
+  100: "Event created", 101: "Event updated", 102: "Event cancelled",
+  110: "Thread created", 111: "Thread updated", 112: "Thread deleted",
+  121: "Command permissions updated", 130: "Sound added", 131: "Sound updated", 132: "Sound removed",
+  140: "AutoMod rule created", 141: "AutoMod rule updated", 142: "AutoMod rule deleted",
+  143: "AutoMod blocked message", 144: "AutoMod sent alert", 145: "AutoMod timed out user", 146: "AutoMod quarantined user",
+  163: "Onboarding prompt created",
+};
+async function loadServerActivity(guildId, drawer) {
+  const target = $("#server-activity-body", drawer);
+  if (!target) return;
+  mount(target, html`<div class="spinner">Loading activity…</div>`);
+  try {
+    const result = await api(`/admin/guilds/${guildId}/activity`);
+    if (!target.isConnected) return;
+    mount(target, html`
+      <div class="row" style="justify-content:space-between;align-items:center"><h3>Moderation audit (${result.events.length} recent)</h3><button class="btn small ghost" type="button" id="refresh-activity">Refresh</button></div>
+      ${result.events.length ? result.events.map((event) => html`
+        <div class="list-item" style="display:block">
+          <strong>${AUDIT_ACTIONS[event.type] ?? `Action ${event.type}`}</strong>
+          <span class="muted"> · ${fmtDate(snowflakeDate(event.id))}</span>
+          <div class="muted">By ${event.executor_name || event.executor_id || "System"}${event.target_id ? ` → ${event.target_name || event.target_id}` : ""}${event.channel_name ? ` · #${event.channel_name}` : ""}</div>
+          ${event.rule_name ? html`<div class="muted">Rule: ${event.rule_name}</div>` : ""}
+          ${event.detail ? html`<div class="muted" style="overflow-wrap:anywhere">${event.detail}</div>` : ""}
+          ${event.reason ? html`<div class="muted">Reason: ${event.reason}</div>` : ""}
+        </div>`) : html`<p class="muted">No audit events recorded yet.</p>`}
+      <h3>Latest server messages (${result.messages.length} recent)</h3>
+      ${result.messages.length ? result.messages.map((message) => html`
+        <div class="list-item" style="display:block">
+          <strong>${message.author_name || message.author_id || "Unknown"}</strong>
+          <span class="muted"> · #${message.channel_name || message.channel_id || "unknown"} · ${fmtDate(message.timestamp)}</span>
+          <div style="white-space:pre-wrap;overflow-wrap:anywhere">${message.preview || "(no plaintext content)"}</div>
+          <small class="muted">Message ID: ${message.id}${message.edited_timestamp ? " · edited" : ""}</small>
+        </div>`) : html`<p class="muted">No messages recorded in this server.</p>`}
+    `);
+    $("#refresh-activity", target)?.addEventListener("click", () => loadServerActivity(guildId, drawer));
+  } catch (error) {
+    if (target.isConnected && error.status !== 499) mount(target, html`<p class="form-error">${error.message}</p>`);
+  }
+}
+
+/* ---------- guilds ---------- */
+
+const guildsState = { q: "", offset: 0, limit: 50 };
+
+async function renderGuilds(view) {
+  const [, , focusGuild] = location.hash.split("/");
+  const focus = /^\d{5,20}$/.test(focusGuild ?? "") ? focusGuild : null;
+  if (focus) {
+    guildsState.q = focus;
+    guildsState.offset = 0;
+  }
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Servers</h1>
+                    <p class="muted">Every server on this instance. Click one to edit, transfer or delete it.</p>
+                </div>
+            </div>
+            <div class="row" style="margin-bottom:12px">
+                <label class="grow list-search"
+                    >Find servers<input id="guild-search" type="search" placeholder="Search names or IDs" value="${guildsState.q}" aria-controls="guild-results"
+                /></label>
+            </div>
+            <div class="list-status muted" id="guild-status" role="status" aria-live="polite" hidden></div>
+            <div id="guild-results"><div class="spinner">Loading…</div></div>
+        `,
+  );
+
+  const results = $("#guild-results", view);
+  const requests = latestList(view, results, $("#guild-status", view));
+  const load = async () => {
+    const params = new URLSearchParams({
+      q: guildsState.q,
+      limit: guildsState.limit,
+      offset: guildsState.offset,
+    });
+    await requests.load(
+      `/admin/guilds?${params}`,
+      ({ guilds, total }) => {
+        mount(
+          results,
+          guilds.length
+            ? html`
+                              <div class="table-wrap">
+                                  <table>
+                                      <thead>
+                                          <tr>
+                                              <th>Server</th>
+                                              <th>Owner</th>
+                                              <th>Members</th>
+                                              <th class="hide-sm">Created</th>
+                                          </tr>
+                                      </thead>
+                                      <tbody>
+                                          ${guilds.map(
+                                            (g) => html`
+                                                  <tr data-id="${g.id}">
+                                                      <td>
+                                                          <div class="ident">
+                                                              ${guildIcon(g)}
+                                                              <div>
+                                                                  <strong class="row" style="gap:6px">${g.name}${g.tag ? tagChip(g.id, g.tag.tag, g.tag.badge_hash) : ""}</strong>
+                                                                  ${g.features.length ? html`<span class="muted">${g.features.slice(0, 3).join(", ")}${g.features.length > 3 ? "…" : ""}</span>` : ""}
+                                                              </div>
+                                                          </div>
+                                                      </td>
+                                                      <td>
+                                                          ${
+                                                            g.owner
+                                                              ? html`<div class="ident">${avatar(g.owner)}<span>${userName(g.owner)}</span></div>`
+                                                              : html`
+                                                                  <span class="muted">None</span>
+                                                                `
+                                                          }
+                                                      </td>
+                                                      <td>${fmtNumber(g.member_count)}</td>
+                                                      <td class="hide-sm">${fmtDay(snowflakeDate(g.id))}</td>
+                                                  </tr>
+                                              `,
+                                          )}
+                                      </tbody>
+                                  </table>
+                              </div>
+                              ${pager(total, guildsState)}
+                          `
+            : html`
+                <div class="card empty">No servers match.</div>
+              `,
+        );
+        for (const row of $$("tbody tr", results))
+          row.addEventListener("click", () => openGuild(row.dataset.id, load));
+        bindPager(results, total, guildsState, load);
+      },
+      load,
+    );
+  };
+
+  const search = debounce(load);
+  $("#guild-search", view).addEventListener("input", (e) => {
+    requests.cancel();
+    guildsState.q = e.target.value.trim();
+    guildsState.offset = 0;
+    search();
+  });
+  await load();
+  if (focus) openGuild(focus, load);
+}
+
+async function openGuild(id, reload, resourcesOpen = false) {
+  const body = openDrawer(
+    "Server",
+    html`
+      <div class="spinner">Loading…</div>
+    `,
+  );
+  if (!body) return;
+  let g;
+  try {
+    g = await api(`/admin/guilds/${id}`);
+  } catch (e) {
+    if (!body.isConnected || $("#drawer").hidden || e.status === 401 || e.status === 499) return;
+    return mount(body, html`<p class="form-error">${e.message}</p>`);
+  }
+  if (!body.isConnected || $("#drawer").hidden) return;
+  const features = new Set(g.features);
+
+  const renderFeatures = () =>
+    mount(
+      $("#feature-chips"),
+      features.size
+        ? [...features].map(
+            (f) =>
+              html`<span class="chip">${f}<button type="button" data-remove="${f}" aria-label="Remove ${f}">✕</button></span>`,
+          )
+        : html`
+            <span class="muted">No features</span>
+          `,
+    );
+
+  mount(
+    body,
+    html`
+            <div class="ident">
+                ${guildIcon(g, "large")}
+                <div>
+                    <h2>${g.name}</h2>
+                    <code class="muted">${g.id}</code>
+                </div>
+            </div>
+            <div class="card">
+                <div class="list">
+                    <div class="list-item">
+                        <span class="grow muted">Owner</span>
+                        ${g.owner ? html`<span class="ident">${avatar(g.owner)}<span>${userName(g.owner)}</span></span>` : "None"}
+                        ${
+                          g.owner && state.overview.access.users
+                            ? html`
+                                <button class="btn small ghost" id="open-owner" type="button">Open</button>
+                              `
+                            : ""
+                        }
+                    </div>
+                    <div class="list-item"><span class="grow muted">Members</span><span>${fmtNumber(g.member_count)}</span></div>
+                    <div class="list-item"><span class="grow muted">Channels</span><span>${fmtNumber(g.channel_count)}</span></div>
+                    <div class="list-item"><span class="grow muted">Created</span><span>${fmtDate(snowflakeDate(g.id))}</span></div>
+                </div>
+            </div>
+
+            <form id="guild-form" class="card stack">
+                <h3>Details</h3>
+                <div class="form-grid">
+                    ${imageField("icon", "Server icon", g.icon)} ${imageField("banner", "Server banner", g.banner)} ${imageField("splash", "Invite background", g.splash)}
+                    ${imageField("discovery_splash", "Discovery background", g.discovery_splash)}
+                </div>
+                <label>Name<input name="name" value="${g.name}" minlength="2" maxlength="100" required /></label>
+                <label>Description<textarea name="description" maxlength="300">${g.description ?? ""}</textarea></label>
+                <div class="stack">
+                    <div class="row" style="justify-content:space-between">
+                        <h3>Server tag</h3>
+                        <span id="tag-preview"></span>
+                    </div>
+                    <label
+                        >Tag<span class="hint"
+                            >Shown next to members' names. Staff can use any text of any length here (server owners are limited to 2–4 letters or numbers). Leave empty to remove
+                            the tag.</span
+                        ><input name="tag" autocomplete="off" value="${g.tag?.tag ?? ""}" placeholder="LARP"
+                    /></label>
+                    <div class="stack" id="tag-badge-fields">
+                        <span class="muted">Badge</span>
+                        <div id="badge-picker" class="badge-picker"><span class="muted">Loading badges…</span></div>
+                        <label class="toggle"
+                            ><input type="checkbox" name="badge_default_colors" ${g.tag?.badge_color_primary ? "" : raw("checked")} /><span
+                                >Use the badge's own colours</span
+                            ></label
+                        >
+                        <div class="row" id="badge-colors">
+                            <label class="row" style="gap:8px">Main<input type="color" name="badge_color_primary" value="${g.tag?.badge_color_primary ?? "#5865f2"}" /></label>
+                            <label class="row" style="gap:8px"
+                                >Accent<input type="color" name="badge_color_secondary" value="${g.tag?.badge_color_secondary ?? "#ffffff"}"
+                            /></label>
+                        </div>
+                    </div>
+                </div>
+                <div class="stack">
+                    <h3>Feature flags</h3>
+                    <div id="feature-chips" class="chips"></div>
+                    <div class="row">
+                        <input class="grow" id="feature-input" list="feature-list" placeholder="Add a feature, e.g. VERIFIED" />
+                        <datalist id="feature-list">${GUILD_FEATURES.map((f) => html`<option value="${f}"></option>`)}</datalist>
+                        <button class="btn" type="button" id="feature-add">Add</button>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <label
+                        >Verification level<select name="verification_level">
+                            ${options(
+                              [
+                                [0, "None"],
+                                [1, "Verified email"],
+                                [2, "Registered for 5 minutes"],
+                                [3, "Member for 10 minutes"],
+                                [4, "Verified phone"],
+                              ],
+                              g.verification_level,
+                            )}
+                        </select></label
+                    >
+                    <label
+                        >Media filter<select name="explicit_content_filter">
+                            ${options(
+                              [
+                                [0, "Off"],
+                                [1, "Members without roles"],
+                                [2, "All members"],
+                              ],
+                              g.explicit_content_filter,
+                            )}
+                        </select></label
+                    >
+                    <label
+                        >Default notifications<select name="default_message_notifications">
+                            ${options(
+                              [
+                                [0, "All messages"],
+                                [1, "Only mentions"],
+                              ],
+                              g.default_message_notifications,
+                            )}
+                        </select></label
+                    >
+                    <label
+                        >Boost tier<select name="premium_tier">
+                            ${options(
+                              [
+                                [0, "None"],
+                                [1, "Level 1"],
+                                [2, "Level 2"],
+                                [3, "Level 3"],
+                              ],
+                              g.premium_tier,
+                            )}
+                        </select></label
+                    >
+                    <label
+                        >Inactive voice timeout<select name="afk_timeout">
+                            ${options(
+                              [
+                                [60, "1 minute"],
+                                [300, "5 minutes"],
+                                [900, "15 minutes"],
+                                [1800, "30 minutes"],
+                                [3600, "1 hour"],
+                              ],
+                              g.afk_timeout,
+                            )}
+                        </select></label
+                    >
+                    <label>Language<input name="preferred_locale" value="${g.preferred_locale ?? "en-US"}" required /></label>
+                    <label class="toggle"><input name="nsfw" type="checkbox" ${g.nsfw ? raw("checked") : ""} /><span>Age restricted server</span></label>
+                </div>
+                <label
+                    >Owner user ID<span class="hint">Transfer ownership to another member of this server.</span
+                    ><input name="owner_id" value="${g.owner?.id ?? ""}" inputmode="numeric"
+                /></label>
+                <div class="form-actions"><button class="btn primary" type="submit">Save server</button></div>
+            </form>
+
+            <details class="card" id="server-resources">
+                <summary>Manage channels and roles</summary>
+                <p class="muted">Create channels and roles, or edit their details and permissions.</p>
+                <div id="server-resource-body" class="stack"></div>
+            </details>
+            <details class="card" id="server-moderation">
+                <summary>Safety and AutoMod</summary>
+                <p class="muted">Enable spam and hate-speech protections. These affect future server messages only. Moderators and server administrators are exempt from AutoMod.</p>
+                <div id="server-moderation-body" class="stack"><span class="muted">Open to load rules.</span></div>
+            </details>
+            <details class="card" id="server-members">
+                <summary>Members</summary>
+                <p class="muted">Everyone who has joined this server. Search by name, nickname or ID.</p>
+                <div id="server-members-body" class="stack">
+                    <label class="list-search">Find members<input id="server-members-search" type="search" placeholder="Search names or IDs" autocomplete="off" /></label>
+                    <div id="server-members-list" class="stack"><span class="muted">Open to load members.</span></div>
+                </div>
+            </details>
+            <details class="card" id="server-bans">
+                <summary>Banned members — unban</summary>
+                <p class="muted">Review bans and remove an individual ban. This does not automatically rejoin the member.</p>
+                <div id="server-bans-body" class="stack"><span class="muted">Open to load bans.</span></div>
+            </details>
+            <details class="card" id="server-activity">
+                <summary>Moderation and message activity</summary>
+                <p class="muted">Recent server messages, removals, bans and AutoMod actions. Deletion records contain metadata, not the deleted message text. DMs are never shown.</p>
+                <div id="server-activity-body" class="stack"><span class="muted">Open to load activity.</span></div>
+            </details>
+            <div class="card danger-zone stack">
+                <h3>Danger zone</h3>
+                <p class="muted" style="margin:0">Deletes the server with all its channels, messages, roles and members. This can't be undone.</p>
+                <label>Type the server name to confirm<input id="guild-confirm" placeholder="${g.name}" autocomplete="off" /></label>
+                <div><button class="btn danger" id="guild-delete" type="button" disabled>Delete server</button></div>
+            </div>
+        `,
+  );
+  for (const [section, load] of [
+    ["server-moderation", () => loadServerModeration(id, body)],
+    ["server-members", () => loadServerMembers(id, body)],
+    ["server-bans", () => loadServerBans(id, body)],
+    ["server-activity", () => loadServerActivity(id, body)],
+  ]) {
+    $("#" + section, body).addEventListener("toggle", (event) => {
+      if (event.currentTarget.open) void load();
+    });
+  }
+  $("#server-members-search", body).addEventListener(
+    "input",
+    debounce(() => loadServerMembers(id, body)),
+  );
+  let resourcesLoaded = false;
+  $("#server-resources", body).addEventListener("toggle", async (event) => {
+    if (!event.currentTarget.open || resourcesLoaded) return;
+    const target = $("#server-resource-body", body);
+    mount(
+      target,
+      html`
+        <div class="spinner">Loading channels and roles…</div>
+      `,
+    );
+    try {
+      const [channelData, roleData] = await Promise.all([
+        api(`/admin/guilds/${id}/channels`),
+        api(`/admin/guilds/${id}/roles`),
+      ]);
+      resourcesLoaded = true;
+      mount(
+        target,
+        html`<div class="form-actions">
+                        <h3>Channels</h3>
+                        <button class="btn" type="button" data-create-channel>Create channel</button>
+                    </div>
+                    ${
+                      channelData.truncated
+                        ? html`
+                            <p class="muted">Showing the first 1,000 channels.</p>
+                          `
+                        : ""
+                    }
+                    <div class="resource-list">
+                        ${channelData.channels.map((channel) => html`<button class="resource-row" type="button" data-edit-channel="${channel.id}"><span>${channel.type === 4 ? "Category" : channel.type === 2 ? "Voice" : "Channel"}</span><strong>${channel.name}</strong><span class="muted">Edit</span></button>`)}
+                    </div>
+                    <div class="form-actions">
+                        <h3>Roles</h3>
+                        <button class="btn" type="button" data-create-role>Create role</button>
+                    </div>
+                    <div class="resource-list">
+                        ${roleData.roles.map((role) => html`<button class="resource-row" type="button" data-edit-role="${role.id}" ${role.managed ? raw("disabled") : ""}><strong>${role.name}</strong><span class="muted">${role.managed ? "Integration managed" : "Edit"}</span></button>`)}
+                    </div>`,
+      );
+      $("[data-create-channel]", target).addEventListener("click", () =>
+        openAdminChannel(id, null, channelData.channels),
+      );
+      $("[data-create-role]", target).addEventListener("click", () =>
+        openAdminRole(id, null, roleData.permissions),
+      );
+      for (const button of $$("[data-edit-channel]", target))
+        button.addEventListener("click", () =>
+          openAdminChannel(
+            id,
+            channelData.channels.find((channel) => channel.id === button.dataset.editChannel),
+            channelData.channels,
+          ),
+        );
+      for (const button of $$("[data-edit-role]", target))
+        button.addEventListener("click", () =>
+          openAdminRole(
+            id,
+            roleData.roles.find((role) => role.id === button.dataset.editRole),
+            roleData.permissions,
+          ),
+        );
+    } catch (error) {
+      if (error.status !== 499) mount(target, html`<p class="form-error">${error.message}</p>`);
+    }
+  });
+  renderFeatures();
+
+  const addFeature = () => {
+    const input = $("#feature-input");
+    const value = input.value.trim().toUpperCase().replace(/\s+/g, "_");
+    if (value) features.add(value);
+    input.value = "";
+    renderFeatures();
+  };
+  $("#feature-add").addEventListener("click", addFeature);
+  $("#feature-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addFeature();
+    }
+  });
+  $("#feature-chips").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove]");
+    if (!btn) return;
+    features.delete(btn.dataset.remove);
+    renderFeatures();
+  });
+  $("#open-owner")?.addEventListener("click", () => openUser(g.owner.id));
+
+  const tagForm = $("#guild-form");
+  let badge = g.tag?.badge ?? 0;
+  const badgeColours = () =>
+    tagForm.badge_default_colors.checked
+      ? {}
+      : {
+          primary: tagForm.badge_color_primary.value,
+          secondary: tagForm.badge_color_secondary.value,
+        };
+  const previewUrl = (id, size) =>
+    `/clan-badges/preview/${id}?${new URLSearchParams({ size, ...badgeColours() })}`;
+  const renderTagPreview = () => {
+    const tag = tagForm.tag.value.trim();
+    $("#tag-badge-fields").hidden = !tag;
+    $("#badge-colors").hidden = tagForm.badge_default_colors.checked;
+    mount(
+      $("#tag-preview"),
+      tag
+        ? html`<span class="tag-chip"><img src="${previewUrl(badge, 32)}" alt="" />${tag}</span>`
+        : html`
+            <span class="muted">No tag</span>
+          `,
+    );
+    for (const img of $$("[data-badge] img", tagForm))
+      img.src = previewUrl(img.closest("[data-badge]").dataset.badge, 48);
+    for (const btn of $$("[data-badge]", tagForm))
+      btn.classList.toggle("active", Number(btn.dataset.badge) === badge);
+  };
+  // revalidated, since browsers may still hold a copy from when the list was cached for hours
+  fetch("/clan-badges/preview", { cache: "no-cache" })
+    .then((r) => r.json())
+    .then((list) => {
+      // grouped by pack, in the order the packs first appear: discord's free badges and packs, then the instance's own
+      const packs = new Map();
+      for (const b of list)
+        packs.set(b.pack ?? "Discord", [...(packs.get(b.pack ?? "Discord") ?? []), b]);
+      mount(
+        $("#badge-picker"),
+        list.length
+          ? [...packs].map(
+              ([pack, badges]) =>
+                html`<div class="badge-pack-title">${pack}<span class="muted">${badges.length}</span></div>
+                                  ${badges.map(
+                                    (b) =>
+                                      html`<button
+                                              type="button"
+                                              class="badge-option ${b.staff_only ? "staff-only" : ""}"
+                                              data-badge="${b.id}"
+                                              title="${b.name.toLowerCase().replace(/_/g, " ")}${b.staff_only ? " (staff only: server owners can't pick it)" : ""}"
+                                          >
+                                              <img src="${previewUrl(b.id, 48)}" alt="${b.name}" />
+                                          </button>`,
+                                  )}`,
+            )
+          : html`
+              <span class="muted"
+                >Badge artwork isn't available. Run <code>npm run generate:client</code> on the server.</span
+              >
+            `,
+      );
+      renderTagPreview();
+    })
+    .catch(() =>
+      mount(
+        $("#badge-picker"),
+        html`
+          <span class="muted">Couldn't load badges.</span>
+        `,
+      ),
+    );
+  $("#badge-picker").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-badge]");
+    if (!btn) return;
+    badge = Number(btn.dataset.badge);
+    renderTagPreview();
+  });
+  tagForm.tag.addEventListener("input", renderTagPreview);
+  tagForm.badge_default_colors.addEventListener("change", renderTagPreview);
+  for (const input of [tagForm.badge_color_primary, tagForm.badge_color_secondary])
+    input.addEventListener("input", debounce(renderTagPreview, 150));
+  renderTagPreview();
+
+  $("#guild-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const patch = {
+      name: form.name.value,
+      description: form.description.value,
+      features: [...features],
+      nsfw: form.nsfw.checked,
+      preferred_locale: form.preferred_locale.value,
+    };
+    for (const field of [
+      "verification_level",
+      "explicit_content_filter",
+      "default_message_notifications",
+      "premium_tier",
+      "afk_timeout",
+    ])
+      patch[field] = Number(form.elements[field].value);
+    const owner = form.owner_id.value.trim();
+    if (owner && owner !== g.owner?.id) patch.owner_id = owner;
+
+    const tag = form.tag.value.trim();
+    const colours = badgeColours();
+    const next = {
+      tag: tag || null,
+      badge,
+      badge_color_primary: colours.primary ?? null,
+      badge_color_secondary: colours.secondary ?? null,
+    };
+    const prev = g.tag
+      ? {
+          tag: g.tag.tag,
+          badge: g.tag.badge,
+          badge_color_primary: g.tag.badge_color_primary,
+          badge_color_secondary: g.tag.badge_color_secondary,
+        }
+      : { tag: null };
+    if (!next.tag) {
+      if (prev.tag) patch.tag = null;
+    } else if (JSON.stringify(next) !== JSON.stringify(prev)) Object.assign(patch, next);
+    const saved = await act(
+      $("button[type=submit]", form),
+      async () => {
+        await imagePatch(form, ["icon", "banner", "splash", "discovery_splash"], patch);
+        return api(`/admin/guilds/${g.id}`, { method: "PATCH", body: patch });
+      },
+      "Server updated",
+    );
+    if (saved && form.isConnected && !$("#drawer").hidden && !form.dataset.dirty) {
+      reload?.();
+      openGuild(g.id, reload);
+    }
+  });
+
+  $("#guild-confirm").addEventListener("input", (e) => {
+    $("#guild-delete").disabled = e.target.value !== g.name;
+  });
+  $("#guild-delete").addEventListener("click", async (e) => {
+    const done = await act(
+      e.currentTarget,
+      () => api(`/admin/guilds/${g.id}`, { method: "DELETE" }),
+      `${g.name} was deleted`,
+    );
+    if (done !== undefined) {
+      closeDrawer();
+      reload?.();
+    }
+  });
+  $("#server-resources", body).open = resourcesOpen;
+}
+
+/* ---------- system ---------- */
+
+const fmtBytes = (n) =>
+  n == null ? "—" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`;
+const fmtAgo = (value) => {
+  if (!value) return "never";
+  const seconds = (Date.now() - new Date(value).getTime()) / 1000;
+  return seconds < 60 ? "just now" : `${fmtDuration(seconds)} ago`;
+};
+const item = (label, value) =>
+  html`<div class="list-item"><span class="grow muted">${label}</span><span style="text-align:right">${value}</span></div>`;
+const PATCH_GROUPS = [
+  ["fosscord", "Fosscord plugins", "danger"],
+  ["enabled", "Upstream plugins enabled by default", "warn"],
+  ["upstream", "Other upstream plugins", ""],
+];
+
+async function renderSystem(view) {
+  mount(
+    view,
+    html`
+      <div class="page-head">
+        <div>
+          <h1>System</h1>
+          <p class="muted">The bundled web client, its Vencord mods, link previews, the Shop catalogue and voice.</p>
+        </div>
+        <button class="btn" id="system-refresh" type="button">Check again</button>
+      </div>
+      <div class="stack">
+        <div id="system-client" class="stack"><div class="card spinner">Loading client status…</div></div>
+        <div class="card stack" id="system-network"><div class="spinner">Loading link preview status…</div></div>
+        <div class="card stack" id="system-activities"><div class="spinner">Checking the activity host…</div></div>
+        <div class="card stack" id="system-releases"><div class="spinner">Checking the app update feeds…</div></div>
+        <div class="card stack" id="system-voice"><div class="spinner">Loading voice status…</div></div>
+        <div class="card stack" id="system-collectibles">
+          <div class="spinner">Loading Shop catalogue…</div>
+        </div>
+      </div>
+    `,
+  );
+  $("#system-refresh").addEventListener("click", () => renderSystem(view));
+
+  const fail = (el, title) => (e) => {
+    if (e.status !== 401 && e.status !== 499)
+      mount(
+        el,
+        html`<h2>${title}</h2>
+                    <p class="form-error">${e.message}</p>`,
+      );
+  };
+  await Promise.all([
+    api("/admin/system/client").then(renderClientStatus, fail($("#system-client"), "Web client")),
+    api("/admin/system/network").then(renderNetworkStatus, fail($("#system-network"), "Link previews")),
+    api("/admin/system/activities").then(renderActivityHostStatus, fail($("#system-activities"), "Activities")),
+    api("/admin/system/releases").then(renderReleaseFeeds, fail($("#system-releases"), "App updates")),
+    api("/admin/system/voice").then(renderVoiceStatus, fail($("#system-voice"), "Voice")),
+    api("/admin/system/collectibles").then(
+      renderCollectiblesStatus,
+      fail($("#system-collectibles"), "Shop catalogue"),
+    ),
+  ]);
+}
+
+function renderClientStatus({ client, vencord, patch_check: check }) {
+  const el = $("#system-client");
+  if (!el) return;
+  const stale = check && client.build_number && check.build_number !== client.build_number;
+  const outdated =
+    check && vencord.built_at && new Date(check.checked_at) < new Date(vencord.built_at);
+  const groups = check
+    ? PATCH_GROUPS.map(([key, label, tone]) => ({
+        label,
+        tone,
+        items: [
+          ...check.bad_patches
+            .filter((p) => p.group === key)
+            .map((p) => ({
+              plugin: p.plugin,
+              text: `Patch ${p.type}`,
+              detail: p.error ?? p.match,
+            })),
+          ...check.bad_starts
+            .filter((p) => p.group === key)
+            .map((p) => ({ plugin: p.plugin, text: "Failed to start", detail: p.error })),
+          ...(key === "fosscord"
+            ? check.unmatched_all_patches.map((p) => ({
+                plugin: p.plugin,
+                text: "Patch found no module",
+                detail: p.find,
+              }))
+            : []),
+          ...(key === "upstream"
+            ? check.bad_finds.map((find) => ({
+                plugin: "Webpack",
+                text: "Find failed",
+                detail: find,
+              }))
+            : []),
+        ],
+      }))
+    : [];
+  const problems = groups.slice(0, 2).reduce((n, g) => n + g.items.length, 0);
+
+  mount(
+    el,
+    html`
+            <div class="card">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                    <h2 style="margin:0">Web client</h2>
+                    ${
+                      !client.enabled
+                        ? html`
+                            <span class="badge"><span class="dot"></span>Not served</span>
+                          `
+                        : client.present
+                          ? html`<span class="badge ok"><span class="dot"></span>Build ${client.build_number ?? "unknown"}</span>`
+                          : html`
+                              <span class="badge danger"><span class="dot"></span>Missing</span>
+                            `
+                    }
+                </div>
+                ${
+                  client.present
+                    ? html`<div class="list">
+                              ${item("Build number", client.build_number ?? "—")} ${item("Version hash", html`<code>${client.version_hash?.slice(0, 12) ?? "—"}</code>`)}
+                              ${item("Downloaded", html`${fmtDate(client.generated_at)} <span class="muted">(${fmtAgo(client.generated_at)})</span>`)}
+                              ${item("Cached files", `${fmtNumber(client.files)} files, ${client.compressed_files == null ? "not precompressed" : `${fmtNumber(client.compressed_files)} precompressed`}`)}
+                              ${item("Client patches", client.patches.length ? html`<span class="badges" style="justify-content:flex-end">${client.patches.map((p) => html`<span class="badge">${p.replace(/\.js$/, "")}</span>`)}</span>` : "None")}
+                              ${item(
+                                "Failed downloads",
+                                client.failures.count
+                                  ? html`<span class="badge warn">${fmtNumber(client.failures.count)}</span>`
+                                  : html`
+                                      <span class="badge ok">None</span>
+                                    `,
+                              )}
+                              ${item(
+                                "Assets missing from the cache",
+                                client.misses.count
+                                  ? html`<span class="badge warn">${fmtNumber(client.misses.count)} files</span>`
+                                  : html`
+                                      <span class="badge ok">None</span>
+                                    `,
+                              )}
+                          </div>`
+                    : html`
+                        <p class="muted" style="margin: 0">
+                          There's no client in <code>assets/cache</code>. Run <code>npm run generate:client</code> on the
+                          server.
+                        </p>
+                      `
+                }
+                ${
+                  client.failures.count || client.misses.count
+                    ? html`<details style="margin-top:12px">
+                              <summary class="btn small" style="width:max-content">Show files</summary>
+                              <div class="stack" style="margin-top:10px;gap:10px">
+                                  ${
+                                    client.failures.count
+                                      ? html`<div>
+                                                <strong>Failed during download</strong>
+                                                <pre class="file-list">${client.failures.items.join("\n")}</pre>
+                                            </div>`
+                                      : ""
+                                  }
+                                  ${
+                                    client.misses.count
+                                      ? html`<div>
+                                                <strong>Not in the cache, fetched from Discord when asked for</strong>
+                                                <pre class="file-list">${client.misses.items.join("\n")}</pre>
+                                                <span class="muted">Running <code>npm run generate:client</code> again adds them to the cache.</span>
+                                            </div>`
+                                      : ""
+                                  }
+                              </div>
+                          </details>`
+                    : ""
+                }
+            </div>
+            <div class="card">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                    <h2 style="margin:0">Vencord</h2>
+                    ${
+                      vencord.present
+                        ? html`<span class="badge ok"><span class="dot"></span>v${vencord.version ?? "?"}</span>`
+                        : html`
+                            <span class="badge danger"><span class="dot"></span>Not built</span>
+                          `
+                    }
+                </div>
+                ${
+                  vencord.present
+                    ? html`<div class="list">
+                              ${item("Built", html`${fmtDate(vencord.built_at)} <span class="muted">(${fmtAgo(vencord.built_at)})</span>`)}
+                              ${item("Commit", vencord.commit ? html`<code>${vencord.commit.slice(0, 10)}</code>` : "—")} ${item("Bundle size", fmtBytes(vencord.size))}
+                              ${item("Fosscord plugins", html`<span class="badges" style="justify-content:flex-end">${vencord.plugins.map((p) => html`<span class="badge accent">${p.replace(/^fosscord/, "")}</span>`)}</span>`)}
+                          </div>`
+                    : html`
+                        <p class="muted" style="margin: 0">
+                          The client runs without its mods. Run <code>npm run build:vencord</code> on the server.
+                        </p>
+                      `
+                }
+            </div>
+            <div class="card">
+                <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                    <h2 style="margin:0">Patch check</h2>
+                    ${
+                      !check
+                        ? html`
+                            <span class="badge"><span class="dot"></span>Never run</span>
+                          `
+                        : check.outcome !== "done"
+                          ? html`<span class="badge danger"><span class="dot"></span>Didn't finish (${check.outcome})</span>`
+                          : problems
+                            ? html`<span class="badge danger"><span class="dot"></span>${fmtNumber(problems)} ${problems === 1 ? "problem" : "problems"}</span>`
+                            : html`
+                                <span class="badge ok"><span class="dot"></span>Passing</span>
+                              `
+                    }
+                </div>
+                ${
+                  check
+                    ? html`<div class="list">
+                                  ${item("Checked", html`${fmtDate(check.checked_at)} <span class="muted">(${fmtAgo(check.checked_at)}, took ${check.seconds}s)</span>`)}
+                                  ${item(
+                                    "Against build",
+                                    html`${check.build_number ?? "unknown"}${stale ? html` <span class="badge warn">The client is now ${client.build_number}</span>` : ""}`,
+                                  )}
+                                  ${
+                                    outdated
+                                      ? item(
+                                          "Vencord",
+                                          html`
+                                            <span class="badge warn">Rebuilt since this check</span>
+                                          `,
+                                        )
+                                      : ""
+                                  }
+                                  ${check.errors.length ? item("Page errors", html`<span class="badge danger">${fmtNumber(check.errors.length)}</span>`) : ""}
+                              </div>
+                              <div class="stack" style="margin-top:14px;gap:12px">
+                                  ${groups.map(
+                                    (g) =>
+                                      html`<div class="stack" style="gap:6px">
+                                              <div class="row">
+                                                  <strong class="grow">${g.label}</strong
+                                                  >${
+                                                    g.items.length
+                                                      ? html`<span class="badge ${g.tone}">${fmtNumber(g.items.length)}</span>`
+                                                      : html`
+                                                          <span class="badge ok">OK</span>
+                                                        `
+                                                  }
+                                              </div>
+                                              ${
+                                                g.items.length
+                                                  ? html`<div class="list">
+                                                            ${g.items.map(
+                                                              (i) =>
+                                                                html`<div class="list-item" style="align-items:flex-start">
+                                                                        <div class="grow" style="min-width:0">
+                                                                            <strong>${i.plugin}</strong> <span class="muted">${i.text}</span>
+                                                                            <pre class="file-list" style="margin:4px 0 0">${i.detail}</pre>
+                                                                        </div>
+                                                                    </div>`,
+                                                            )}
+                                                        </div>`
+                                                  : ""
+                                              }
+                                          </div>`,
+                                  )}
+                                  ${
+                                    check.errors.length
+                                      ? html`<div>
+                                                <strong>Page errors</strong>
+                                                <pre class="file-list">${check.errors.join("\n")}</pre>
+                                            </div>`
+                                      : ""
+                                  }
+                              </div>`
+                    : ""
+                }
+                <p class="muted" style="margin:12px 0 0">Run <code>npm run check:client</code> on the server after updating the client or the plugins to refresh this.</p>
+            </div>
+        `,
+  );
+}
+
+function renderNetworkStatus(n) {
+  const el = $("#system-network");
+  if (!el) return;
+  const badge =
+    n.mode === "proxy" && n.reachable
+      ? html`<span class="badge ok"><span class="dot"></span>Through the proxy</span>`
+      : n.mode === "direct"
+        ? html`<span class="badge warn"><span class="dot"></span>Direct</span>`
+        : html`<span class="badge danger"><span class="dot"></span>Refusing public URLs</span>`;
+  mount(
+    el,
+    html`
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Link previews</h2>
+        ${badge}
+      </div>
+      <p class="muted" style="margin:0">
+        Link previews, components media, webhook avatar images and the media proxy fetch user-chosen URLs through the SOCKS5 proxy in
+        <code>PUBLIC_FETCH_PROXY</code>.
+      </p>
+      <div class="list">
+        ${item("PUBLIC_FETCH_PROXY", n.proxy ? html`<code>socks5://${n.proxy}</code>` : n.mode === "direct" ? html`<code>direct</code>` : n.mode === "unset" ? "Not set" : "Invalid")}
+        ${n.reachable === null ? "" : item("Proxy connection", n.reachable ? html`<span class="badge ok">Reachable</span>` : html`<span class="badge danger">Unreachable</span>`)}
+        ${item("Third-party requests", n.third_party ? "On" : html`<span class="badge warn">Off</span> <span class="muted">links to other sites get no preview</span>`)}
+        ${n.problem ? item("Problem", html`<span class="form-error">${n.problem}</span>`) : ""}
+      </div>
+    `,
+  );
+}
+
+const RELEASE_FEED_NAMES = {
+  desktop: "Desktop (Electron)",
+  "desktop-native": "Desktop (native)",
+  android: "Android",
+  ios: "iPhone and iPad",
+};
+
+function renderReleaseFeeds(r) {
+  const el = $("#system-releases");
+  if (!el) return;
+  const broken = r.feeds.filter((f) => f.problems.length).length;
+  mount(
+    el,
+    html`
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">App updates</h2>
+        ${!r.feeds.length
+          ? html`<span class="badge warn"><span class="dot"></span>Nothing published</span>`
+          : broken
+            ? html`<span class="badge danger"><span class="dot"></span>${broken} feed${broken === 1 ? "" : "s"} broken</span>`
+            : html`<span class="badge ok"><span class="dot"></span>All feeds readable</span>`}
+      </div>
+      <p class="muted" style="margin:0">
+        What the apps read from the release folder. Production copies only read the production feeds and developer builds only the developer ones, so a
+        developer build never reaches normal users.
+      </p>
+      <div class="list">
+        ${r.feeds.map((f) =>
+          item(
+            html`${RELEASE_FEED_NAMES[f.feed] ?? f.feed} <span class="badge ${f.channel === "developer" ? "warn" : ""}">${f.channel}</span>`,
+            html`<div class="stack" style="gap:4px">
+              <span><code>${f.manifest}</code> · ${f.version ?? "?"}${f.build ? ` (${f.build})` : ""}</span>
+              ${f.problems.length ? f.problems.map((p) => html`<span class="form-error">${p}</span>`) : html`<span class="badge ok">OK</span>`}
+            </div>`,
+          ),
+        )}
+        ${r.stray.map((s) => item("Leftover file", html`<span class="form-error">${s}</span>`))}
+      </div>
+    `,
+  );
+}
+
+function renderActivityHostStatus(a) {
+  const el = $("#system-activities");
+  if (!el) return;
+  const working = a.dns?.ok && a.https?.ok;
+  mount(
+    el,
+    html`
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Activities</h2>
+        ${working
+          ? html`<span class="badge ok"><span class="dot"></span>Working</span>`
+          : html`<span class="badge danger"><span class="dot"></span>Activities can't load</span>`}
+      </div>
+      <p class="muted" style="margin:0">
+        Each activity loads from its own subdomain, like the Whiteboard from <code>${a.hostname ?? `<id>.${a.base}`}</code>, so the domain needs a
+        wildcard DNS record and a certificate for every subdomain.
+      </p>
+      <div class="list">
+        ${item("Activity host", html`<code>${a.base || "not set"}</code>`)}
+        ${item("DNS", a.dns ? (a.dns.ok ? html`<span class="badge ok">Resolves</span> <span class="muted">${a.dns.addresses.join(", ")}</span>` : html`<span class="form-error">${a.dns.error}</span>`) : "Not checked")}
+        ${item("HTTPS", a.https ? (a.https.ok ? html`<span class="badge ok">Reaches this server</span>` : html`<span class="form-error">${a.https.error}</span>`) : "Not checked")}
+      </div>
+      ${working
+        ? ""
+        : html`<div class="stack">
+            <p style="margin:0"><b>To fix it:</b></p>
+            <p class="muted" style="margin:0">
+              1. Add a DNS record for <code>${a.wildcard}</code> pointing at the same address as <code>${a.base}</code> (an A/AAAA record, or a CNAME to
+              <code>${a.base}</code>). On Cloudflare, a proxied wildcard record is covered by the free certificate.
+            </p>
+            <p class="muted" style="margin:0">
+              2. With the bundled Caddy, nothing else is needed: it gets a certificate for each activity subdomain when it is first opened, after asking this
+              server whether the subdomain belongs to an activity. With your own proxy, route <code>${a.wildcard}</code> to the server with its Host header and a
+              wildcard certificate.
+            </p>
+            <p class="muted" style="margin:0">Or set <b>Activity host</b> under Settings to another domain that has these.</p>
+          </div>`}
+    `,
+  );
+}
+
+function renderVoiceStatus(v) {
+  const el = $("#system-voice");
+  if (!el) return;
+  const server = v.server;
+  const sfu = server?.sfu;
+  const healthy = server?.enabled && (!sfu || (sfu.connected && sfu.ping_ms !== null));
+  mount(
+    el,
+    html`
+            <div class="row" style="justify-content:space-between">
+                <h2 style="margin:0">Voice</h2>
+                ${
+                  !server
+                    ? html`
+                        <span class="badge"><span class="dot"></span>Runs in another process</span>
+                      `
+                    : !server.enabled
+                      ? html`
+                          <span class="badge danger"><span class="dot"></span>Off</span>
+                        `
+                      : healthy
+                        ? html`
+                            <span class="badge ok"><span class="dot"></span>Healthy</span>
+                          `
+                        : html`
+                            <span class="badge danger"><span class="dot"></span>Unhealthy</span>
+                          `
+                }
+            </div>
+            ${
+              !server
+                ? html`
+                    <p class="muted" style="margin: 0">
+                      The voice server doesn't run in the same process as the API, so only the database numbers below
+                      are available here.
+                    </p>
+                  `
+                : !server.enabled
+                  ? html`<p class="form-error">${server.reason ?? "Voice is disabled."}</p>`
+                  : html`<div class="list">
+                            ${item("Media server", server.library === "pion" ? "Built-in pion SFU" : (server.library ?? "—"))} ${item("Voice gateway", server.listen ?? "—")}
+                            ${item("Running since", html`${fmtDate(server.started_at)} <span class="muted">(${fmtAgo(server.started_at)})</span>`)}
+                            ${server.reason ? item("Problem", html`<span class="form-error">${server.reason}</span>`) : ""}
+                            ${
+                              sfu
+                                ? html`
+                                          ${item(
+                                            "SFU connection",
+                                            sfu.connected
+                                              ? html`<span class="badge ok">Connected</span>
+                                                        <span class="muted">${sfu.ping_ms !== null ? `${sfu.ping_ms} ms ping` : sfu.ping_error}</span>`
+                                              : html`
+                                                  <span class="badge danger">Disconnected</span>
+                                                `,
+                                          )}
+                                          ${item("SFU process", sfu.managed ? (sfu.pid ? html`Started by the server, pid <code>${sfu.pid}</code>` : "Started by the server, not running") : "Runs on its own")}
+                                          ${item("Media address", html`<code>${sfu.public_ip}:${sfu.udp_port}</code> <span class="muted">UDP</span>`)}
+                                          ${item("Restarts", sfu.restarts ? html`<span class="badge warn">${fmtNumber(sfu.restarts)}</span>${sfu.last_exit_at ? html` <span class="muted">last exit code ${sfu.last_exit_code ?? "?"}, ${fmtAgo(sfu.last_exit_at)}</span>` : ""}` : "None")}
+                                          ${item("Connected media clients", `${fmtNumber(sfu.connected ? server.connected_clients : 0)} of ${fmtNumber(server.clients)} in ${fmtNumber(server.rooms)} ${server.rooms === 1 ? "room" : "rooms"}`)}
+                                      `
+                                : ""
+                            }
+                            ${item("DAVE sessions", fmtNumber(server.dave_sessions ?? 0))}
+                        </div>`
+            }
+            <div class="stats">
+                <div class="card stat">
+                    <div class="muted">In voice</div>
+                    <div class="value">${fmtNumber(v.voice_states.users)}</div>
+                </div>
+                <div class="card stat">
+                    <div class="muted">Active channels</div>
+                    <div class="value">${fmtNumber(v.voice_states.channels)}</div>
+                </div>
+                <div class="card stat">
+                    <div class="muted">DM calls</div>
+                    <div class="value">${fmtNumber(v.voice_states.dm_calls)}</div>
+                </div>
+                <div class="card stat">
+                    <div class="muted">Cameras on</div>
+                    <div class="value">${fmtNumber(v.voice_states.video)}</div>
+                </div>
+                <div class="card stat">
+                    <div class="muted">Go Live streams</div>
+                    <div class="value">${fmtNumber(v.voice_states.streams)}</div>
+                </div>
+            </div>
+            <div class="stack" style="gap:6px">
+                <strong>Voice regions</strong>
+                <div class="list">
+                    ${v.regions.available.map(
+                      (r) =>
+                        html`<div class="list-item">
+                                <span class="grow"
+                                    >${r.name}${
+                                      r.id === v.regions.default
+                                        ? html`
+                                            <span class="badge accent">Default</span>
+                                          `
+                                        : ""
+                                    }${
+                                      r.deprecated
+                                        ? html`
+                                            <span class="badge">Deprecated</span>
+                                          `
+                                        : ""
+                                    }</span
+                                >
+                                <code>${r.endpoint ?? "—"}</code>
+                            </div>`,
+                    )}
+                </div>
+            </div>
+        `,
+  );
+}
+
+function renderCollectiblesStatus(c) {
+  const el = $("#system-collectibles");
+  if (!el) return;
+  const source = (label, s) =>
+    item(
+      label,
+      s.updated_at
+        ? html`${fmtDate(s.updated_at)} <span class="muted">(${fmtAgo(s.updated_at)}, ${fmtBytes(s.size)})</span>`
+        : html`
+            <span class="badge warn">Not downloaded</span>
+          `,
+    );
+  mount(
+    el,
+    html`
+            <div class="row" style="justify-content:space-between">
+                <h2 style="margin:0">Shop catalogue</h2>
+                <button class="btn small" id="collectibles-refresh" type="button">Refresh catalogue</button>
+            </div>
+            <p class="muted" style="margin:0">
+                ${
+                  c.catalog.external_refresh_enabled
+                    ? `Decorations, effects, nameplates and bundles in the free Shop come from a copy of Discord's catalogue at ${c.catalog.url}, downloaded again every ${c.refresh_interval_hours} hours.`
+                    : "Decorations, effects, nameplates and bundles in the free Shop come from the collectibles.json snapshot in the assets folder. Downloading is off. Set COLLECTIBLES_EXTERNAL_REFRESH=true and COLLECTIBLES_CATALOG_URL to download it from a URL."
+                }
+            </p>
+            <div class="list">
+                ${source("Catalogue", c.catalog)} ${source("Profile effects", c.effects)}
+                ${item(
+                  "Loaded in the Shop",
+                  c.loaded
+                    ? `${fmtNumber(c.loaded.categories)} categories, ${fmtNumber(c.loaded.products)} products, ${fmtNumber(c.loaded.items)} items`
+                    : html`
+                        <span class="muted">Loads the first time someone opens the Shop</span>
+                      `,
+                )}
+                ${
+                  c.last_refresh
+                    ? item(
+                        "Last refresh",
+                        c.last_refresh.ok
+                          ? html`<span class="badge ok">OK</span> <span class="muted">${fmtAgo(c.last_refresh.at)}</span>`
+                          : html`<span class="badge danger">Failed</span> <span class="muted">${fmtAgo(c.last_refresh.at)}</span>`,
+                      )
+                    : ""
+                }
+                ${c.last_refresh?.error ? item("Problem", html`<span class="form-error">${c.last_refresh.error}</span>`) : ""}
+            </div>
+        `,
+  );
+  $("#collectibles-refresh", el).addEventListener("click", async (e) => {
+    const next = await act(e.currentTarget, () =>
+      api("/admin/system/collectibles/refresh", { method: "POST" }),
+    );
+    if (!next) return;
+    const failed = !next.last_refresh?.ok || !next.last_refresh.products;
+    toast(
+      failed
+        ? (next.last_refresh?.error ?? "Couldn't refresh the catalogue")
+        : `Catalogue refreshed: ${fmtNumber(next.last_refresh.products)} products`,
+      failed ? "error" : "ok",
+    );
+    renderCollectiblesStatus(next);
+  });
+}
+
+/*
+ * LEGACY CUSTOM STATUS-PAGE ADMIN UI — DISABLED.
+ * Checkmate is now the only monitor/status-page source of truth. The full old
+ * component/incident editor is intentionally retained below, but commented
+ * out so admins cannot accidentally create a second set of monitors.
+ * Use the Uptime Monitor links in the sidebar to manage Checkmate.
+ *
+// ---------- status page ----------
+
+async function renderStatus(view) {
+  const [summary, components, { incidents }] = await Promise.all([
+    api("/status/summary.json", { auth: false }),
+    api("/admin/status/components"),
+    api("/admin/status/incidents?limit=50"),
+  ]);
+  const open = incidents.filter((i) => !RESOLVED.includes(i.status));
+  const closed = incidents.filter((i) => RESOLVED.includes(i.status));
+  const indicatorClass =
+    { none: "ok", maintenance: "info", minor: "warn", major: "warn", critical: "danger" }[
+      summary.status.indicator
+    ] ?? "";
+
+  mount(
+    view,
+    html`
+            <div class="page-head">
+                <div>
+                    <h1>Status page</h1>
+                    <p class="muted">Components, incidents and maintenance shown on the public <a href="https://status.dawgcord.lol/" title="Open the public status dashboard" target="_blank" rel="noopener">status page</a>.</p>
+                </div>
+                <div class="row">
+                    <button class="btn" id="new-maintenance" type="button">Schedule maintenance</button>
+                    <button class="btn primary" id="new-incident" type="button">Report incident</button>
+                </div>
+            </div>
+            <div class="stack">
+                <div class="card row">
+                    <span class="badge ${indicatorClass}" style="font-size:13px;padding:5px 12px"><span class="dot"></span>${summary.status.description}</span>
+                    <span class="muted">Currently shown at the top of the public page.</span>
+                </div>
+
+                <div class="card">
+                    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+                        <h2>Components</h2>
+                    </div>
+                    <div class="list" id="component-list">
+                        ${
+                          components.length
+                            ? components.map(
+                                (c) => html`
+                                          <div class="list-item" data-component="${c.id}">
+                                              <div class="grow">
+                                                  <strong>${c.name}</strong>
+                                                  ${c.description ? html`<div class="muted">${c.description}</div>` : ""}
+                                              </div>
+                                              <select data-status style="width:auto">
+                                                  ${options(COMPONENT_STATUSES, c.status)}
+                                              </select>
+                                              <button class="btn small ghost" data-edit type="button">Edit</button>
+                                              <button class="btn small ghost" data-delete type="button" aria-label="Delete ${c.name}">Delete</button>
+                                          </div>
+                                      `,
+                              )
+                            : html`
+                                <p class="muted">
+                                  No components yet. Add the parts of your service people care about, like "API", "Gateway" or
+                                  "Media".
+                                </p>
+                              `
+                        }
+                    </div>
+                    <form id="component-add" class="row" style="margin-top:12px">
+                        <input name="name" placeholder="Component name, e.g. Gateway" required maxlength="100" class="grow" style="min-width:180px" />
+                        <input name="description" placeholder="Description (optional)" class="grow" style="min-width:180px" />
+                        <input name="monitor_url" type="url" placeholder="Monitor URL (https://example.com)" class="grow" style="min-width:240px" />
+                        <input name="monitor_labels" placeholder="Labels (HTTP(S), API)" class="grow" style="min-width:180px" />
+                        <button class="btn" type="submit">Add component</button>
+                    </form>
+                </div>
+
+                <div class="stack">
+                    <h2>Open incidents & maintenance</h2>
+                    ${
+                      open.length
+                        ? open.map((i) => incidentCard(i, true))
+                        : html`
+                            <div class="card empty">Nothing open. All quiet.</div>
+                          `
+                    }
+                </div>
+
+                <div class="stack">
+                    <h2>History</h2>
+                    ${
+                      closed.length
+                        ? closed.map((i) => incidentCard(i, false))
+                        : html`
+                            <div class="card empty">No resolved incidents yet.</div>
+                          `
+                    }
+                </div>
+            </div>
+        `,
+  );
+
+  const refresh = () => renderStatus(view);
+
+  $("#new-incident").addEventListener("click", () => openIncidentForm(components, false, refresh));
+  $("#new-maintenance").addEventListener("click", () =>
+    openIncidentForm(components, true, refresh),
+  );
+
+  $("#component-add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const done = await act(
+      $("button", form),
+      () =>
+        api("/admin/status/components", {
+          method: "POST",
+          body: {
+            name: form.name.value,
+            description: form.description.value || null,
+            monitor_url: form.monitor_url.value.trim() || null,
+            monitor_enabled: Boolean(form.monitor_url.value.trim()),
+            monitor_labels: form.monitor_labels.value.split(",").map((label) => label.trim()).filter(Boolean),
+          },
+        }),
+      "Component added",
+    );
+    if (done) refresh();
+  });
+
+  for (const row of $$("[data-component]", view)) {
+    const id = row.dataset.component;
+    const component = components.find((c) => c.id === id);
+    $("[data-status]", row).addEventListener("change", async (e) => {
+      const done = await act(
+        e.target,
+        () =>
+          api(`/admin/status/components/${id}`, {
+            method: "PATCH",
+            body: { status: e.target.value },
+          }),
+        `${component.name}: ${componentStatus(e.target.value)[1]}`,
+      );
+      if (done) refresh();
+    });
+    $("[data-edit]", row).addEventListener("click", () => {
+      const body = openDrawer(
+        "Edit component",
+        html`<form id="component-edit" class="stack">
+                    <label>Name<input name="name" value="${component.name}" required maxlength="100" /></label>
+                    <label>Description<textarea name="description">${component.description ?? ""}</textarea></label>
+                    <label>Monitor URL<input name="monitor_url" type="url" value="${component.monitor_url ?? ""}" placeholder="https://example.com" /></label>
+                    <label>Labels<span class="hint">Comma-separated, for example HTTP(S), API.</span><input name="monitor_labels" value="${(component.monitor_labels ?? []).join(", ")}" placeholder="HTTP(S), API" /></label>
+                    <label>HTTP method<select name="monitor_method"><option value="GET" ${component.monitor_method !== "HEAD" ? "selected" : ""}>GET</option><option value="HEAD" ${component.monitor_method === "HEAD" ? "selected" : ""}>HEAD</option></select></label>
+                    <label>Check interval (seconds)<input name="monitor_interval_seconds" type="number" min="30" max="3600" value="${component.monitor_interval_seconds ?? 60}" /></label>
+                    <label>Timeout (milliseconds)<input name="monitor_timeout_ms" type="number" min="1000" max="30000" value="${component.monitor_timeout_ms ?? 10000}" /></label>
+                    <label class="row"><input name="monitor_enabled" type="checkbox" ${component.monitor_enabled ? "checked" : ""} /> Enable monitoring</label>
+                    <label>Position<span class="hint">Lower numbers are listed first.</span><input name="position" type="number" value="${component.position}" /></label>
+                    <div class="form-actions"><button class="btn primary" type="submit">Save component</button></div>
+                </form>`,
+      );
+      if (!body) return;
+      $("#component-edit", body).addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const f = ev.currentTarget;
+        const done = await act(
+          $("button", f),
+          () =>
+            api(`/admin/status/components/${id}`, {
+              method: "PATCH",
+              body: {
+                name: f.name.value,
+                description: f.description.value || null,
+                position: Number(f.position.value) || 0,
+                monitor_url: f.monitor_url.value.trim() || null,
+                monitor_enabled: f.monitor_enabled.checked,
+                monitor_labels: f.monitor_labels.value.split(",").map((label) => label.trim()).filter(Boolean),
+                monitor_method: f.monitor_method.value,
+                monitor_interval_seconds: Number(f.monitor_interval_seconds.value),
+                monitor_timeout_ms: Number(f.monitor_timeout_ms.value),
+              },
+            }),
+          "Component saved",
+        );
+        if (done) refresh();
+      });
+    });
+    $("[data-delete]", row).addEventListener("click", async (e) => {
+      if (
+        !confirm(
+          `Delete the "${component.name}" component? It's also removed from incidents that reference it.`,
+        )
+      )
+        return;
+      const done = await act(
+        e.currentTarget,
+        () => api(`/admin/status/components/${id}`, { method: "DELETE" }),
+        "Component deleted",
+      );
+      if (done !== undefined) refresh();
+    });
+  }
+
+  for (const card of $$("[data-incident]", view)) {
+    const incident = incidents.find((i) => i.id === card.dataset.incident);
+    $("[data-update-form]", card)?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      const done = await act(
+        $("button[type=submit]", f),
+        () =>
+          api(`/admin/status/incidents/${incident.id}/updates`, {
+            method: "POST",
+            body: { status: f.status.value, body: f.body.value },
+          }),
+        "Update posted",
+      );
+      if (done) refresh();
+    });
+    $("[data-edit]", card)?.addEventListener("click", () =>
+      openIncidentForm(components, incident.impact === "maintenance", refresh, incident),
+    );
+    $("[data-delete]", card).addEventListener("click", async (e) => {
+      if (
+        !confirm(
+          `Delete "${incident.name}" and its whole timeline? Use an update to resolve it instead if it should stay in the history.`,
+        )
+      )
+        return;
+      const done = await act(
+        e.currentTarget,
+        () => api(`/admin/status/incidents/${incident.id}`, { method: "DELETE" }),
+        "Incident deleted",
+      );
+      if (done !== undefined) refresh();
+    });
+  }
+}
+
+function incidentCard(i, isOpen) {
+  const isMaintenance = i.impact === "maintenance";
+  const states = isMaintenance ? MAINTENANCE_STATES : INCIDENT_STATES;
+  return html`
+        <div class="incident" data-incident="${i.id}">
+            <div class="row">
+                <strong class="grow">${i.name}</strong>
+                ${impactBadge(i)} ${stateBadge(i.status)}
+            </div>
+            <div class="muted">
+                ${isMaintenance && i.scheduled_for ? html`Window: ${fmtDate(i.scheduled_for)} → ${fmtDate(i.scheduled_until)} · ` : ""}Opened
+                ${fmtDate(i.created_at)}${i.resolved_at ? html` · ${isMaintenance ? "Completed" : "Resolved"} ${fmtDate(i.resolved_at)}` : ""}
+            </div>
+            ${i.components.length ? html`<div class="badges">${i.components.map((c) => html`<span class="badge">${c.name}</span>`)}</div>` : ""}
+            <div class="timeline">
+                ${i.incident_updates.map(
+                  (u) =>
+                    html`<div class="timeline-item">
+                            <div class="row"><strong>${stateLabel(u.status)}</strong><span class="muted">${fmtDate(u.created_at)}</span></div>
+                            <p>${u.body}</p>
+                        </div>`,
+                )}
+            </div>
+            ${
+              isOpen
+                ? html`<form data-update-form class="stack">
+                          <div class="row">
+                              <select name="status" style="width:auto">
+                                  ${options(states, states[Math.min(states.findIndex(([k]) => k === i.status) + 1, states.length - 1)][0])}
+                              </select>
+                              <span class="muted">Posting an update moves the ${isMaintenance ? "maintenance" : "incident"} to this state.</span>
+                          </div>
+                          <textarea name="body" placeholder="What's the latest?" required></textarea>
+                          <div class="row" style="justify-content:flex-end">
+                              <button class="btn ghost small" data-edit type="button">Edit details</button>
+                              <button class="btn ghost small" data-delete type="button">Delete</button>
+                              <button class="btn primary small" type="submit">Post update</button>
+                          </div>
+                      </form>`
+                : html`
+                    <div class="row" style="justify-content: flex-end">
+                      <button class="btn ghost small" data-delete type="button">Delete</button>
+                    </div>
+                  `
+            }
+        </div>
+    `;
+}
+
+function openIncidentForm(components, isMaintenance, refresh, existing) {
+  const editing = !!existing;
+  const title = editing
+    ? `Edit ${isMaintenance ? "maintenance" : "incident"}`
+    : isMaintenance
+      ? "Schedule maintenance"
+      : "Report incident";
+  const body = openDrawer(
+    title,
+    html`
+            <form id="incident-form" class="stack">
+                <label
+                    >Title<input
+                        name="name"
+                        required
+                        maxlength="200"
+                        value="${existing?.name ?? ""}"
+                        placeholder="${isMaintenance ? "Database upgrade" : "Messages failing to send"}"
+                /></label>
+                ${
+                  isMaintenance
+                    ? html`<div class="form-grid">
+                              <label>Starts<input name="scheduled_for" type="datetime-local" required value="${toLocalInput(existing?.scheduled_for)}" /></label>
+                              <label>Ends<input name="scheduled_until" type="datetime-local" required value="${toLocalInput(existing?.scheduled_until)}" /></label>
+                          </div>`
+                    : html`<label
+                              >Impact<select name="impact">
+                                  ${options(IMPACTS, existing?.impact ?? "minor")}
+                              </select></label
+                          >`
+                }
+                ${
+                  !editing
+                    ? html`<label
+                                  >Status<select name="status">
+                                      ${options(isMaintenance ? MAINTENANCE_STATES.filter(([k]) => k !== "completed") : INCIDENT_STATES.filter(([k]) => k !== "resolved"), isMaintenance ? "scheduled" : "investigating")}
+                                  </select></label
+                              >
+                              <label
+                                  >Message<span class="hint">The first entry in the public timeline.</span
+                                  ><textarea name="body" required placeholder="${isMaintenance ? "We'll be upgrading…" : "We're looking into reports of…"}"></textarea>
+                              </label>`
+                    : ""
+                }
+                <div class="stack">
+                    <h3>Affected components</h3>
+                    ${
+                      components.length
+                        ? html`<div class="checks">
+                                  ${components.map(
+                                    (c) =>
+                                      html`<label class="toggle"
+                                              ><input
+                                                  type="checkbox"
+                                                  name="component"
+                                                  value="${c.id}"
+                                                  ${existing?.components.some((x) => x.id === c.id) ? raw("checked") : ""}
+                                              /><span>${c.name}</span></label
+                                          >`,
+                                  )}
+                              </div>`
+                        : html`
+                            <p class="muted">No components yet. Add some on the status page tab.</p>
+                          `
+                    }
+                    ${
+                      !editing && !isMaintenance && components.length
+                        ? html`<label
+                                  >Set affected components to<select name="component_status">
+                                      ${options(
+                                        COMPONENT_STATUSES.filter(
+                                          ([k]) => k !== "operational" && k !== "under_maintenance",
+                                        ),
+                                        "partial_outage",
+                                      )}
+                                  </select></label
+                              >`
+                        : ""
+                    }
+                    ${
+                      isMaintenance && !editing
+                        ? html`
+                            <p class="muted">
+                              Components switch to "Under maintenance" when you mark the maintenance in progress.
+                            </p>
+                          `
+                        : ""
+                    }
+                </div>
+                <div class="form-actions"><button class="btn primary" type="submit">${editing ? "Save changes" : isMaintenance ? "Schedule" : "Publish incident"}</button></div>
+            </form>
+        `,
+  );
+  if (!body) return;
+
+  $("#incident-form", body).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const component_ids = $$("input[name=component]:checked", f).map((x) => x.value);
+    const payload = { name: f.name.value, component_ids };
+    if (isMaintenance) {
+      payload.scheduled_for = fromLocalInput(f.scheduled_for.value);
+      payload.scheduled_until = fromLocalInput(f.scheduled_until.value);
+      if (new Date(payload.scheduled_until) <= new Date(payload.scheduled_for))
+        return toast("The maintenance has to end after it starts.", "error");
+    } else payload.impact = f.impact.value;
+
+    let done;
+    if (editing)
+      done = await act(
+        $("button[type=submit]", f),
+        () => api(`/admin/status/incidents/${existing.id}`, { method: "PATCH", body: payload }),
+        "Saved",
+      );
+    else {
+      Object.assign(payload, {
+        status: f.status.value,
+        body: f.body.value,
+        impact: isMaintenance ? "maintenance" : payload.impact,
+      });
+      if (f.component_status && component_ids.length)
+        payload.component_status = f.component_status.value;
+      done = await act(
+        $("button[type=submit]", f),
+        () => api("/admin/status/incidents", { method: "POST", body: payload }),
+        isMaintenance ? "Maintenance scheduled" : "Incident published",
+      );
+    }
+    if (done) {
+      closeDrawer();
+      refresh();
+    }
+  });
+}
+
+*/
+boot();
+
+async function renderPerformance(view) {
+  const data = await api("/admin/system/performance");
+  const bytes = (n) => `${(Number(n) / 1048576).toFixed(1)} MB`;
+  const ms = (n) => `${Number(n).toFixed(1)} ms`;
+  mount(
+    view,
+    html` <div class="page-head">
+                <div>
+                    <h1>Performance</h1>
+                    <p class="muted">${data.scope}. Sampled ${fmtDate(data.sampled_at)}.</p>
+                </div>
+                <button class="btn" id="performance-refresh" type="button">Refresh measurements</button>
+            </div>
+            <div class="stack">
+                <div class="stats">
+                    <div class="card stat">
+                        <span class="muted">Requests</span>
+                        <div class="value">${fmtNumber(data.requests)}</div>
+                    </div>
+                    <div class="card stat">
+                        <span class="muted">Server errors</span>
+                        <div class="value">${fmtNumber(data.errors)}</div>
+                    </div>
+                    <div class="card stat">
+                        <span class="muted">Rate limited</span>
+                        <div class="value">${fmtNumber(data.rate_limited)}</div>
+                    </div>
+                    <div class="card stat">
+                        <span class="muted">Process memory</span>
+                        <div class="value">${bytes(data.memory.rss)}</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Runtime health</h2>
+                    <div class="list">
+                        ${item(
+                          "Database",
+                          data.database.connected
+                            ? html`<span class="badge ok">Connected · ${ms(data.database.round_trip_ms)}</span>`
+                            : html`
+                                <span class="badge danger">Unavailable</span>
+                              `,
+                        )}
+                        ${item("Node.js", data.node)}${item("Uptime", fmtDuration(data.uptime_seconds))}
+                        ${item("Heap used / allocated", `${bytes(data.memory.heapUsed)} / ${bytes(data.memory.heapTotal)}`)}
+                        ${item("Event loop delay, p95 / p99", `${ms(data.event_loop.p95_ms)} / ${ms(data.event_loop.p99_ms)}`)}
+                        ${item("Maximum event loop delay", ms(data.event_loop.max_ms))}
+                    </div>
+                    <p class="muted">Event loop sampling uses a 20 ms interval. Timings include authentication and database work.</p>
+                </div>
+                <div class="card">
+                    <h2>Slowest routes</h2>
+                    <p class="muted">Average completed request time since startup. Use the load benchmark for p50, p95 and p99 under concurrency.</p>
+                    <div class="table-wrap performance-routes">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Route</th>
+                                    <th>Requests</th>
+                                    <th>Mean</th>
+                                    <th>Server errors</th>
+                                    <th>Rate limited</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${data.routes.map(
+                                  (row) =>
+                                    html`<tr>
+                                            <td>${row.method} ${row.path}</td>
+                                            <td>${fmtNumber(row.requests)}</td>
+                                            <td>${ms(row.mean_ms)}</td>
+                                            <td>${fmtNumber(row.errors)}</td>
+                                            <td>${fmtNumber(row.limited)}</td>
+                                        </tr>`,
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    ${
+                      data.routes.length
+                        ? ""
+                        : html`
+                            <p class="muted">No completed requests yet. Refresh after using the app.</p>
+                          `
+                    }
+                </div>
+            </div>`,
+  );
+  $("#performance-refresh", view).addEventListener("click", (e) =>
+    act(e.currentTarget, () => renderPerformance(view)),
+  );
+}
+
+function openAdminChannel(guildId, channel, channels) {
+  const creating = !channel;
+  channel ??= { name: "", type: 0, parent_id: null, rate_limit_per_user: 0, nsfw: false };
+  const body = openDrawer(
+    creating ? "Create channel" : `Edit ${channel.name}`,
+    html`<form class="stack" id="admin-channel-form">
+            ${
+              creating
+                ? html`<label
+                              >Channel type<select name="type">
+                                  ${options(
+                                    [
+                                      [0, "Text"],
+                                      [2, "Voice"],
+                                      [4, "Category"],
+                                      [5, "Announcement"],
+                                      [13, "Stage"],
+                                      [15, "Forum"],
+                                      [16, "Media"],
+                                    ],
+                                    0,
+                                  )}
+                              </select></label
+                          >
+                          <p class="muted">Announcement and stage channels require the corresponding server features.</p>`
+                : ""
+            }
+            <label>Name<input name="name" value="${channel.name}" required maxlength="100" /></label>
+            <label data-channel-topic>Topic<textarea name="topic" maxlength="4096">${channel.topic ?? ""}</textarea></label>
+            <label
+                >Category<select name="parent_id">
+                    ${options([["", "No category"], ...channels.filter((item) => item.type === 4 && item.id !== channel.id).map((item) => [item.id, item.name])], channel.parent_id ?? "")}
+                </select></label
+            >
+            <label data-channel-slowmode
+                >Slowmode in seconds<input name="rate_limit_per_user" type="number" min="0" max="21600" step="1" value="${channel.rate_limit_per_user ?? 0}"
+            /></label>
+            ${
+              creating
+                ? html`
+                    <div class="form-grid" data-channel-voice hidden>
+                      <label
+                        >Bitrate in bits per second<input
+                          name="bitrate"
+                          type="number"
+                          min="8000"
+                          max="384000"
+                          step="1000"
+                          value="64000" /></label
+                      ><label
+                        >Member limit<input name="user_limit" type="number" min="0" max="99" step="1" value="0" /><span
+                          class="hint"
+                          >Use 0 for no limit.</span
+                        ></label
+                      >
+                    </div>
+                  `
+                : ""
+            }
+            <label class="toggle"><input name="nsfw" type="checkbox" ${channel.nsfw ? raw("checked") : ""} /><span>Age restricted channel</span></label>
+            <div class="form-actions">
+                <button class="btn primary" type="submit">${creating ? "Create channel" : "Save channel"}</button
+                ><button class="btn" type="button" data-return-server>Back to server</button>
+            </div>
+        </form>`,
+  );
+  if (!body) return;
+  $("[data-return-server]", body).addEventListener("click", () =>
+    openGuild(guildId, undefined, true),
+  );
+  const form = $("form", body);
+  const field = (name) => form.elements.namedItem(name);
+  const updateType = () => {
+    const type = creating ? Number(field("type").value) : channel.type;
+    const voice = type === 2 || type === 13;
+    $("[data-channel-topic]", body).hidden = voice || type === 4;
+    $("[data-channel-slowmode]", body).hidden = voice || type === 4;
+    field("parent_id").disabled = type === 4;
+    if (type === 4) field("parent_id").value = "";
+    const voiceFields = $("[data-channel-voice]", body);
+    if (voiceFields) {
+      voiceFields.hidden = !voice;
+      for (const input of $$("input", voiceFields)) input.disabled = !voice;
+    }
+  };
+  if (creating) field("type").addEventListener("change", updateType);
+  updateType();
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const type = creating ? Number(field("type").value) : channel.type;
+    const voice = type === 2 || type === 13;
+    const patch = {
+      name: field("name").value,
+      parent_id: field("parent_id").value || null,
+      nsfw: field("nsfw").checked,
+    };
+    if (!voice && type !== 4)
+      Object.assign(patch, {
+        topic: field("topic").value || null,
+        rate_limit_per_user: Number(field("rate_limit_per_user").value),
+      });
+    if (creating) {
+      patch.type = type;
+      if (voice)
+        Object.assign(patch, {
+          bitrate: Number(field("bitrate").value),
+          user_limit: Number(field("user_limit").value),
+        });
+    }
+    const path = `/admin/guilds/${guildId}/channels${creating ? "" : `/${channel.id}`}`;
+    const result = await act(
+      $("button[type=submit]", form),
+      () => api(path, { method: creating ? "POST" : "PATCH", body: patch }),
+      creating ? "Channel created" : "Channel saved",
+    );
+    if (result) openGuild(guildId, undefined, true);
+  });
+}
+
+function openAdminRole(guildId, role, permissions) {
+  const creating = !role;
+  role ??= { name: "", color: 0, permissions: "0", hoist: false, mentionable: false };
+  const body = openDrawer(
+    creating ? "Create role" : `Edit ${role.name}`,
+    html`<form class="stack" id="admin-role-form">
+            <label>Name<input name="name" value="${role.name}" required maxlength="100" /></label>
+            <label>Color<input name="color" type="color" value="${hexColor(role.color)}" /></label>
+            <label class="toggle"><input name="hoist" type="checkbox" ${role.hoist ? raw("checked") : ""} /><span>Display members separately</span></label>
+            <label class="toggle"><input name="mentionable" type="checkbox" ${role.mentionable ? raw("checked") : ""} /><span>Allow anyone to mention this role</span></label>
+            <h3>Permissions</h3>
+            <p class="muted">Administrator grants every server permission. ${creating ? "New roles start with no permissions." : "Existing unknown permissions are preserved."}</p>
+            <div class="checks">
+                ${permissions.map((permission) => html`<label class="toggle"><input type="checkbox" data-permission="${permission.value}" ${(BigInt(role.permissions) & BigInt(permission.value)) === BigInt(permission.value) ? raw("checked") : ""} /><span>${permission.name.toLowerCase().replaceAll("_", " ")}</span></label>`)}
+            </div>
+            <div class="form-actions">
+                <button class="btn primary" type="submit">${creating ? "Create role" : "Save role"}</button
+                ><button class="btn" type="button" data-return-server>Back to server</button>
+            </div>
+        </form>`,
+  );
+  if (!body) return;
+  $("[data-return-server]", body).addEventListener("click", () =>
+    openGuild(guildId, undefined, true),
+  );
+  $("form", body).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    let bits = BigInt(role.permissions);
+    for (const checkbox of $$("[data-permission]", form)) {
+      const bit = BigInt(checkbox.dataset.permission);
+      bits = checkbox.checked ? bits | bit : bits & ~bit;
+    }
+    const patch = {
+      name: form.name.value,
+      color: parseInt(form.color.value.slice(1), 16),
+      hoist: form.hoist.checked,
+      mentionable: form.mentionable.checked,
+      permissions: bits.toString(),
+    };
+    const path = `/admin/guilds/${guildId}/roles${creating ? "" : `/${role.id}`}`;
+    const result = await act(
+      $("button[type=submit]", form),
+      () => api(path, { method: creating ? "POST" : "PATCH", body: patch }),
+      creating ? "Role created" : "Role saved",
+    );
+    if (result) openGuild(guildId, undefined, true);
+  });
+}
+
+async function renderOfficialInbox(view) {
+  const initial = location.hash.split("/")[2] || "";
+  mount(
+    view,
+    html`
+      <div class="page-head">
+        <h1>Official inbox</h1>
+        <p class="muted">Messages to and from the Official account.</p>
+      </div>
+      <div class="official-layout">
+        <aside class="card official-sidebar" aria-label="Users">
+          <label
+            >Search users<input
+              id="official-search"
+              type="search"
+              maxlength="100"
+              placeholder="Name or username"
+          /></label>
+          <div class="row">
+            <span class="muted grow">Support conversations first</span
+            ><button class="btn small" id="official-users-refresh" type="button">Refresh users</button>
+          </div>
+          <div id="official-users" class="official-users" aria-label="Choose a user"></div>
+          <p id="official-users-status" class="muted" role="status"></p>
+          <button id="official-users-more" class="btn" type="button" hidden>Load more users</button>
+        </aside>
+        <div id="official-conversation">
+          <section class="card">
+            <p class="muted">Select a user to read or start a conversation.</p>
+          </section>
+        </div>
+      </div>
+    `,
+  );
+  let generation = 0;
+  let request;
+  let selectedId = initial;
+  let directoryGeneration = 0;
+  let directoryRequest;
+  let directory = [];
+  let directoryOffset = 0;
+  const panel = $("#official-conversation", view);
+  const list = $("#official-users", view);
+  const search = $("#official-search", view);
+  const more = $("#official-users-more", view);
+  const directoryStatus = $("#official-users-status", view);
+  const selection = () => {
+    for (const button of $$("[data-official-user]", list))
+      button.setAttribute("aria-pressed", String(button.dataset.officialUser === selectedId));
+  };
+  function drawDirectory() {
+    mount(
+      list,
+      directory.map(
+        (
+          user,
+        ) => html`<button type="button" class="official-user" data-official-user="${user.id}" aria-pressed="${user.id === selectedId}">
+            ${avatar(user)}<span class="official-user-label"><strong>${userName(user)}</strong><span>${userTag(user)}</span>
+            ${user.has_replied ? html`<span class="official-user-support">Contacted support · ${fmtDate(user.last_incoming_at)}</span>` : html`<span class="muted">${user.channel_id ? "Official conversation" : "Start conversation"}</span>`}</span></button>`,
+      ),
+    );
+    for (const button of $$("[data-official-user]", list))
+      button.addEventListener("click", () => {
+        if (button.dataset.officialUser === selectedId) return;
+        if ($("form[data-dirty]", panel) && !confirm("Discard your unsent message?")) return;
+        open(button.dataset.officialUser);
+      });
+  }
+  async function loadDirectory(reset = true) {
+    const current = ++directoryGeneration;
+    directoryRequest?.abort();
+    directoryRequest = new AbortController();
+    more.disabled = true;
+    directoryStatus.textContent = "Loading users…";
+    try {
+      const data = await api(
+        `/admin/conversations?q=${encodeURIComponent(search.value.trim())}&offset=${reset ? 0 : directoryOffset}`,
+        { signal: directoryRequest.signal },
+      );
+      if (!view.isConnected || current !== directoryGeneration) return;
+      const previous = reset ? [] : directory;
+      const known = new Set(previous.map((user) => user.id));
+      directory = [...previous, ...data.users.filter((user) => !known.has(user.id))];
+      directoryOffset = data.offset;
+      more.hidden = !data.has_more;
+      drawDirectory();
+      directoryStatus.textContent = directory.length
+        ? `${directory.length} users shown`
+        : "No users found.";
+      if (!selectedId && directory.length) open(directory[0].id);
+    } catch (error) {
+      if (!view.isConnected || current !== directoryGeneration || error.status === 499) return;
+      directoryStatus.textContent = error.message;
+    } finally {
+      if (current === directoryGeneration) more.disabled = false;
+    }
+  }
+  search.addEventListener(
+    "input",
+    debounce(() => loadDirectory(), 250),
+  );
+  more.addEventListener("click", () => loadDirectory(false));
+  $("#official-users-refresh", view).addEventListener("click", () => loadDirectory());
+  async function open(id, retainedDraft = "") {
+    selectedId = id;
+    selection();
+    const current = ++generation;
+    request?.abort();
+    request = new AbortController();
+    const previousSend = $("#official-send", panel);
+    const draft =
+      retainedDraft || (previousSend?.dataset.userId === id ? previousSend.content.value : "");
+    mount(
+      panel,
+      html`
+        <p role="status">Loading conversation…</p>
+      `,
+    );
+    let data;
+    try {
+      data = await api(`/admin/conversations/${encodeURIComponent(id)}`, {
+        signal: request.signal,
+      });
+    } catch (error) {
+      if (!view.isConnected || current !== generation || error.status === 499) return;
+      mount(
+        panel,
+        html`<section class="card stack"><p class="form-error" role="alert">${error.message}</p>
+                ${draft ? html`<form class="stack" data-dirty="true"><label>Unsent message<textarea rows="4" readonly>${draft}</textarea></label></form><p class="muted">Your draft is kept. Retry to continue editing.</p>` : ""}
+                <button class="btn" id="official-retry" type="button">Retry loading conversation</button></section>`,
+      );
+      $("#official-retry", panel).addEventListener("click", () => open(id, draft));
+      return;
+    }
+    if (!view.isConnected || current !== generation) return;
+    mount(
+      panel,
+      html`<section class="card stack"><div class="row"><h2 class="grow">${userName(data.user)}</h2><button class="btn" id="official-refresh" type="button">Refresh</button></div>
+            <button class="btn" id="official-older" type="button" ${data.has_more ? "" : raw("hidden")}>Load older messages</button>
+            <div id="official-history" class="stack" aria-label="Conversation history"></div>
+            <p id="official-status" class="muted" role="status"></p>
+            <form id="official-send" class="stack" data-user-id="${id}"><label>Message<textarea name="content" rows="4" maxlength="${data.max_characters}" required></textarea></label><button class="btn primary" type="submit">Send as Official</button></form></section>`,
+    );
+    let messages = data.messages;
+    let before = data.before;
+    const older = $("#official-older", panel);
+    const history = $("#official-history", panel);
+    function draw() {
+      mount(
+        history,
+        messages.length
+          ? messages.map(
+              (message) =>
+                html`<article class="official-message"><div class="row"><strong class="grow">${message.author_id === data.official.id ? "Official" : userName(data.user)}</strong><time datetime="${message.timestamp}">${fmtDate(message.timestamp)}</time></div><p>${message.readable ? message.content : "This encrypted message could not be opened."}</p>${message.attachments.map((file) => html`<span class="muted">Attachment: ${file.filename}</span>`)}</article>`,
+            )
+          : html`
+              <p class="muted">No messages yet.</p>
+            `,
+      );
+    }
+    draw();
+    older.addEventListener("click", () =>
+      act(older, async () => {
+        const page = await api(
+          `/admin/conversations/${encodeURIComponent(id)}?before=${encodeURIComponent(before)}`,
+          { signal: request.signal },
+        );
+        if (!view.isConnected || current !== generation) return;
+        messages = [...page.messages, ...messages];
+        before = page.before;
+        older.hidden = !page.has_more;
+        draw();
+      }),
+    );
+    const send = $("#official-send", panel);
+    if (retainedDraft) {
+      send.content.value = retainedDraft;
+      send.dataset.dirty = "true";
+    }
+    $("#official-refresh", panel).addEventListener("click", () => {
+      if (send.content.value && !confirm("Discard your unsent message and refresh?")) return;
+      open(id);
+    });
+    send.addEventListener("input", () => {
+      send.dataset.dirty = "true";
+    });
+    send.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const content = send.content.value.trim();
+      if (!content) return;
+      const result = await act($("button", send), () =>
+        api(`/admin/conversations/${encodeURIComponent(id)}`, {
+          method: "POST",
+          body: { content },
+        }),
+      );
+      if (!result || !view.isConnected || current !== generation) return;
+      delete send.dataset.dirty;
+      send.reset();
+      await open(id);
+    });
+  }
+  await loadDirectory();
+  if (/^\d{1,20}$/.test(initial)) await open(initial);
+}

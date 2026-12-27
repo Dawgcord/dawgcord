@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#4a8bef" />
+    <meta name="description" content="Read Dawgcord’s terms, privacy information and community safety rules." />
+    <title>__TITLE__ — __INSTANCE_NAME__</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in oklab, currentColor 32%, transparent) transparent;
+      }
+
+      @font-face { font-display: swap; font-family: "gg sans"; font-weight: 400; src: url(/assets/66d715454104d24e.woff2) format("woff2"); }
+      @font-face { font-display: swap; font-family: "gg sans"; font-weight: 500; src: url(/assets/b272b33815319bae.woff2) format("woff2"); }
+      @font-face { font-display: swap; font-family: "gg sans"; font-weight: 800; src: url(/assets/b2fdbe507d6ce9ef.woff2) format("woff2"); }
+      :root {
+        --blue: #3987ff; --blue-2: #2463d9; --blue-hover: #4b92ff;
+        --ink: #0c0d33; --text: #23272a; --muted: #5c6070; --line: #e3e5ef; --soft: #f4f5fb;
+        --foot: #1c1c1c;
+        --font: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+      body { margin: 0; background: #fff; color: var(--text); font: 400 18px/1.7 var(--font); -webkit-font-smoothing: antialiased; }
+      a { color: var(--blue-2); text-underline-offset: 3px; }
+      a:focus-visible { outline: 3px solid var(--blue-hover); outline-offset: 3px; border-radius: 6px; }
+      .skip { position: absolute; z-index: 10; top: 8px; left: 8px; padding: 10px 16px; background: #fff; border-radius: 10px; font-weight: 800; transform: translateY(-250%); }
+      .skip:focus-visible { transform: none; }
+
+      /* hero with the nav on top */
+      .hero {
+        position: relative; overflow: hidden; isolation: isolate; color: #fff;
+        background:
+          radial-gradient(60% 80% at 90% 0%, rgba(123, 92, 255, 0.6), transparent 70%),
+          linear-gradient(170deg, var(--blue-2), var(--blue) 60%, #12158f);
+      }
+      .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1160px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) 24px 0; }
+      .brand { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: #fff; font-weight: 800; font-size: 20px; text-decoration: none; }
+      .brand img { flex: none; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; }
+      .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .links { display: flex; align-items: center; gap: 4px; }
+      .links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; color: #fff; font-weight: 500; font-size: 16px; text-decoration: none; transition: background 0.2s; }
+      .links a:hover, .links a[aria-current="page"] { background: rgba(255, 255, 255, 0.16); }
+      .links a.login { margin-left: 8px; background: #fff; color: var(--text); font-weight: 800; }
+      .head { max-width: 780px; margin: 0 auto; padding: 72px 24px 96px; }
+      .crumb { display: inline-block; margin-bottom: 18px; padding: 4px 14px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-size: 14px; font-weight: 500; }
+      h1 { margin: 0; font-size: clamp(36px, 7vw, 64px); font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; text-transform: uppercase; text-wrap: balance; }
+      .star { position: absolute; z-index: -1; fill: #fff; opacity: 0.7; }
+      .st1 { top: 28%; right: 12%; width: 30px; } .st2 { top: 60%; right: 26%; width: 14px; } .st3 { top: 22%; left: 6%; width: 18px; }
+
+      /* article */
+      article { max-width: 780px; margin: -48px auto 0; padding: 0 24px 72px; position: relative; }
+      .sheet { padding: 40px 44px 44px; border: 1px solid var(--line); border-radius: 28px; background: #fff; box-shadow: 0 24px 60px rgba(12, 13, 51, 0.12); }
+      .updated { display: inline-block; margin: 0 0 24px; padding: 6px 14px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 14px; font-weight: 500; }
+      .toc { margin: 0 0 12px; padding: 22px 24px; border-radius: 20px; background: var(--soft); }
+      .toc-title { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+      .toc ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 24px; }
+      .toc li { break-inside: avoid; }
+      .toc a { display: block; padding: 5px 0; color: var(--text); font-size: 16px; line-height: 1.4; text-decoration: none; }
+      .toc a:hover { color: var(--blue-2); text-decoration: underline; }
+      h2 { margin: 44px 0 12px; padding-top: 4px; font-size: 28px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+      h2::before { content: ""; display: block; width: 44px; height: 5px; margin-bottom: 16px; border-radius: 3px; background: linear-gradient(90deg, var(--blue-hover), var(--blue-2)); }
+      h3 { margin: 24px 0 6px; font-size: 20px; font-weight: 800; }
+      p, li { overflow-wrap: break-word; text-wrap: pretty; }
+      p { margin: 0 0 14px; }
+      strong { font-weight: 800; }
+      ul { margin: 0 0 14px; padding-left: 22px; }
+      li + li { margin-top: 8px; }
+      ul.rules { padding: 0; list-style: none; counter-reset: rule; }
+      ul.rules li { position: relative; padding: 14px 16px 14px 56px; border-radius: 16px; counter-increment: rule; }
+      ul.rules li:nth-child(odd) { background: var(--soft); }
+      ul.rules li::before { content: counter(rule); position: absolute; left: 14px; top: 14px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--blue-2); color: #fff; font-size: 14px; font-weight: 800; }
+      .callout { margin: 20px 0; padding: 18px 22px; border-radius: 18px; background: linear-gradient(135deg, rgba(123, 92, 255, 0.12), rgba(38, 48, 224, 0.1)); border: 1px solid rgba(123, 92, 255, 0.35); }
+      .contact { margin-top: 36px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 16px; }
+      .contact p { margin: 0; }
+      .pill { display: inline-flex; align-items: center; min-height: 48px; margin-top: 8px; padding: 0 26px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 800; text-decoration: none; transition: transform 0.2s; }
+      .pill:hover { transform: translateY(-2px); }
+
+      /* footer */
+      footer { background: var(--foot); color: rgba(255, 255, 255, 0.72); font-size: 15px; overflow: hidden; }
+      .foot { display: grid; grid-template-columns: 1.2fr repeat(3, 1fr); gap: 32px; max-width: 1160px; margin: 0 auto; padding: 56px 24px 8px; }
+      .foot h2 { margin: 0 0 10px; padding: 0; color: #fff; font-size: 15px; font-weight: 800; }
+      .foot h2::before { display: none; }
+      .foot a { display: block; padding: 6px 0; color: rgba(255, 255, 255, 0.72); text-decoration: none; }
+      .foot a:hover { color: #fff; text-decoration: underline; }
+      .foot .about { max-width: 260px; margin: 0; }
+      .word { display: block; margin: 8px auto 0; padding: 0 24px; max-width: 100%; overflow: hidden; color: transparent; font-size: clamp(56px, 15vw, 190px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; text-transform: uppercase; white-space: nowrap; -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.1); user-select: none; }
+      .legal-note { padding: 0 24px calc(24px + env(safe-area-inset-bottom)); text-align: center; font-size: 14px; }
+      .legal-note a { color: #fff; font-weight: 800; }
+
+      @media (max-width: 820px) {
+        .foot { grid-template-columns: 1fr 1fr; }
+        .toc ul { columns: 1; }
+        .links a:not(.login):not([aria-current]) { display: none; }
+      }
+      @media (max-width: 560px) {
+        .sheet { padding: 28px 20px 32px; border-radius: 22px; }
+        .head { padding: 48px 20px 80px; }
+        article { padding: 0 12px 56px; }
+        .links a[aria-current] { display: none; }
+        h2 { font-size: 24px; }
+        ul.rules li { padding-left: 52px; }
+      }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+    </style>
+      <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="__INSTANCE_NAME__" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="__TITLE__ — __INSTANCE_NAME__" />
+    <meta property="og:description" content="Read Dawgcord’s terms, privacy information and community safety rules." />
+    <meta property="og:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1672" />
+    <meta property="og:image:height" content="941" />
+    <meta property="og:image:alt" content="A preview of the Dawgcord app" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="__TITLE__ — __INSTANCE_NAME__" />
+    <meta name="twitter:description" content="Read Dawgcord’s terms, privacy information and community safety rules." />
+    <meta name="twitter:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta name="twitter:image:alt" content="A preview of the Dawgcord app" />
+</head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0c.7 6.7 5.3 11.3 12 12-6.7.7-11.3 5.3-12 12-.7-6.7-5.3-11.3-12-12C6.7 11.3 11.3 6.7 12 0z" /></symbol>
+    </svg>
+
+    <header class="hero">
+      <svg class="star st1" aria-hidden="true"><use href="#spark" /></svg>
+      <svg class="star st2" aria-hidden="true"><use href="#spark" /></svg>
+      <svg class="star st3" aria-hidden="true"><use href="#spark" /></svg>
+      <div class="nav">
+        <a class="brand" href="__HOME__" aria-label="__INSTANCE_NAME__ home"><img src="/static/logo.png" alt="" /><span>__INSTANCE_NAME__</span></a>
+        <nav class="links" aria-label="Site">
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/guidelines">Guidelines</a>
+          <a class="login" href="/login">Log in</a>
+        </nav>
+      </div>
+      <div class="head">
+        <span class="crumb">__INSTANCE_NAME__ &middot; Policies</span>
+        <h1>__TITLE__</h1>
+      </div>
+    </header>
+
+    <main id="main">
+      <article>
+        <div class="sheet">
+          __TOC__
+          __BODY__
+          <div class="contact">__CONTACT__</div>
+          <a class="pill" href="__HOME__">Go to __INSTANCE_NAME__</a>
+        </div>
+      </article>
+    </main>
+
+    <footer>
+      <div class="foot">
+        <div>
+          <h2>__INSTANCE_NAME__</h2>
+          <p class="about">Chat with your community, on a server run by people you can reach.</p>
+        </div>
+        <div>
+          <h2>Product</h2>
+          <a href="/login">Log in</a>
+          <a href="/register">Create an account</a>
+          <a href="/status/" title="View live service status, uptime and incidents">Status</a>
+        </div>
+        <div>
+          <h2>Policies</h2>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/guidelines">Guidelines</a>
+        </div>
+        <div>
+          <h2>Account</h2>
+          <a href="/login">Account Standing</a>
+          <a href="__HOME__">Home</a>
+        </div>
+      </div>
+      <span class="word" aria-hidden="true">__INSTANCE_NAME__</span>
+      <p class="legal-note">this instance is running <a href="https://github.com/meowcorded/meowcord">meowcord</a>!</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+Hey {userUsername},
+
+Your {instanceName} verification code is {code}. It expires in 10 minutes.
+
+If you didn't ask for this, change your password.

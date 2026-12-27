@@ -1,0 +1,260 @@
+.app {
+  align-items: center;
+}
+
+.felt {
+  flex: 1;
+  width: min(1100px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 140px 140px 24px 24px;
+  background: radial-gradient(ellipse at 50% 20%, #1f7a4a, #0c4027 75%);
+  box-shadow: inset 0 0 0 8px #5a3a1e, inset 0 0 0 11px #3a240f, var(--shadow);
+  min-height: 0;
+}
+
+.dealer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.phase {
+  font-weight: 800;
+  font-size: 18px;
+  color: #e9f5ec;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 50%);
+}
+
+.cards {
+  display: flex;
+  min-height: 84px;
+}
+
+.pcard {
+  width: 58px;
+  height: 82px;
+  border-radius: 7px;
+  background: #fff;
+  color: #1e1f22;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  animation: deal 220ms ease-out both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+.pcard + .pcard {
+  margin-left: -26px;
+}
+
+.pcard.red {
+  color: #d6336c;
+}
+
+.pcard .rank {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.pcard .suit {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.pcard.back {
+  background: repeating-linear-gradient(45deg, #9b2226 0 6px, #ae2012 6px 12px);
+  border: 3px solid #fff;
+}
+
+@keyframes deal {
+  from {
+    opacity: 0;
+    translate: 0 -30px;
+  }
+}
+
+.value {
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+  font-weight: 800;
+}
+
+.seats {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.bj-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 150px;
+  padding: 6px 4px;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 18%);
+  min-width: 0;
+}
+
+.bj-seat.empty {
+  justify-content: center;
+  border: 2px dashed rgb(255 255 255 / 18%);
+  background: transparent;
+}
+
+.bj-seat.active {
+  box-shadow: 0 0 0 3px #ffd43b;
+}
+
+.bj-seat.mine {
+  background: rgb(88 101 242 / 28%);
+}
+
+.bj-seat .who {
+  gap: 4px;
+  max-width: 100%;
+}
+
+.bj-seat .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.hands {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.hand.current {
+  outline: 2px solid #ffd43b;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.hand .pcard {
+  width: 44px;
+  height: 62px;
+}
+
+.hand .pcard + .pcard {
+  margin-left: -24px;
+}
+
+.hand .pcard .rank {
+  font-size: 16px;
+}
+
+.hand .pcard .suit {
+  font-size: 18px;
+}
+
+.hand .cards {
+  min-height: 62px;
+}
+
+.hand-meta {
+  gap: 4px;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.bet-tag,
+.bet-stack {
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #f0b232;
+  color: #1e1f22;
+  font-weight: 800;
+}
+
+.bet-stack {
+  padding: 6px 10px;
+  border-radius: 50%;
+  border: 3px dashed #fff;
+}
+
+.bet-stack.ready {
+  background: #51cf66;
+}
+
+.res-win,
+.res-blackjack {
+  background: var(--good);
+  color: #fff;
+}
+
+.res-lose,
+.res-bust {
+  background: var(--bad);
+  color: #fff;
+}
+
+.controls {
+  justify-content: center;
+  min-height: 52px;
+}
+
+.chip {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 4px dashed #fff;
+  color: #fff;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 40%);
+}
+
+.chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.chip.v10 {
+  background: #1971c2;
+}
+
+.chip.v25 {
+  background: #2f9e44;
+}
+
+.chip.v100 {
+  background: #1e1f22;
+}
+
+.chip.v500 {
+  background: #9c36b5;
+}
+
+.bet-total {
+  font-weight: 800;
+  font-size: 16px;
+}
+
+@media (max-width: 760px) {
+  .seats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .felt {
+    border-radius: 24px;
+  }
+}

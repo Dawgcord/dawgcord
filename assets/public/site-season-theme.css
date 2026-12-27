@@ -1,0 +1,1051 @@
+html[data-season] {
+  --fx-spring: cubic-bezier(.3, 1.5, .55, 1);
+  --fx-sky-image: linear-gradient(180deg, var(--fx-sky) 0%, var(--fx-sky-2) 38%, var(--fx-sky-3) 74%, var(--fx-sky-4) 100%);
+  --fx-band-image: linear-gradient(180deg, var(--fx-sky) 0%, var(--fx-sky-2) 55%, var(--fx-sky-3) 100%);
+}
+
+html[data-season]:has(body.page-home) {
+  color-scheme: light;
+  background: var(--fx-page);
+}
+
+html[data-season] body[class*="page-"] .site-header.site-header,
+html[data-season] body[class*="page-"] .site-header.site-header.is-scrolled {
+  padding-top: 36px !important;
+  background: var(--fx-sky) !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body[class*="page-"] .site-header.site-header.fx-joined {
+  background: transparent !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .header-inner {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-season] body[class*="page-"] .site-header :is(.brand, .brand span, .brand .brand-name) {
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .main-nav a {
+  color: var(--fx-on-sky-2) !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .main-nav a:is(:hover, :focus-visible) {
+  background: rgba(255, 255, 255, .1) !important;
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .button-secondary,
+html[data-season] body[class*="page-"] .site-header .nav-auth-duo > .button:first-child:not(:only-child) {
+  background: rgba(255, 255, 255, .13) !important;
+  background-image: none !important;
+  color: var(--fx-on-sky) !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .button-secondary:hover,
+html[data-season] body[class*="page-"] .site-header .nav-auth-duo > .button:first-child:not(:only-child):hover {
+  background: rgba(255, 255, 255, .21) !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .button-primary,
+html[data-season] body[class*="page-"] .site-header .nav-auth-duo > .button:last-child {
+  position: relative;
+  overflow: visible;
+  background: var(--fx-cta) !important;
+  background-image: none !important;
+  color: var(--fx-cta-ink) !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body[class*="page-"] .site-header .button-primary:hover,
+html[data-season] body[class*="page-"] .site-header .nav-auth-duo > .button:last-child:hover {
+  background: var(--fx-cta-hover) !important;
+}
+
+html[data-season] body[class*="page-"] .site-header :is(.button-primary, .nav-auth-duo > .button:last-child)::before {
+  content: "";
+  position: absolute;
+  top: var(--fx-button-cap-top);
+  right: 9px;
+  left: 9px;
+  height: var(--fx-button-cap-height);
+  background: var(--fx-cap) center top / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .14));
+  pointer-events: none;
+}
+
+html[data-season] body[class*="page-"] .docs-header .search {
+  background: rgba(255, 255, 255, .13) !important;
+}
+
+html[data-season] body[class*="page-"] .docs-header :is(.search svg, .search input, .search kbd) {
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] .docs-header .search input::placeholder {
+  color: var(--fx-on-sky-3) !important;
+}
+
+html[data-season] body.page-docs:not(.page-safety):not(.page-appeal) .site-header::after {
+  background: radial-gradient(circle at 10px 0, var(--fx-sky) 9px, transparent 9.5px) 0 0 / 20px 10px repeat-x;
+}
+
+.fx-garland {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 0;
+  height: 48px;
+  overflow: visible;
+  pointer-events: none;
+  line-height: 0;
+}
+
+.fx-garland svg {
+  display: block;
+  overflow: visible;
+}
+
+.fx-garland .glow {
+  opacity: .9;
+}
+
+.fx-garland .xb .glow {
+  animation: fx-glow 7s step-end infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.fx-garland .xb .lit {
+  animation: fx-dim 7s step-end infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.fx-garland .sway {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: fx-sway 4.6s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes fx-glow {
+  0%, 100% { opacity: .9; }
+  42% { opacity: .15; }
+  58% { opacity: .9; }
+}
+
+@keyframes fx-dim {
+  0%, 100% { opacity: 1; }
+  42% { opacity: .55; }
+  58% { opacity: 1; }
+}
+
+@keyframes fx-sway {
+  from { rotate: -4deg; }
+  to { rotate: 4deg; }
+}
+
+canvas.fx-sky {
+  position: absolute;
+  top: calc(-1 * var(--fx-head, 0px));
+  left: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: calc(100% + var(--fx-head, 0px));
+  pointer-events: none;
+}
+
+html[data-season] body.page-home {
+  background: var(--fx-page) !important;
+  background-image: none !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home .hero {
+  background: var(--fx-sky-3) !important;
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body.page-home .hero::before {
+  inset: calc(-1 * var(--fx-head, 0px)) 0 0 0;
+  background: var(--fx-sky-art), var(--fx-sky-image) !important;
+}
+
+html[data-season] body.page-home .hero::after {
+  inset: auto 0 0 0;
+  height: 112px;
+  opacity: 1 !important;
+  background: var(--fx-ground) center bottom / 100% 100% no-repeat !important;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+html[data-season] body.page-home .hero h1 {
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body.page-home .hero h1 .gradient-text {
+  position: relative;
+  border: 0 !important;
+  background: var(--fx-hi) !important;
+  background-image: none !important;
+  color: var(--fx-hi-ink) !important;
+  -webkit-text-fill-color: var(--fx-hi-ink) !important;
+  box-shadow: 0 0 0 .05em #ffffff, 0 .07em 0 .05em var(--fx-hi-ring) !important;
+  text-shadow: none !important;
+}
+
+html[data-season] body.page-home .hero .hero-lead {
+  color: var(--fx-on-sky-2) !important;
+}
+
+html[data-season] body.page-home .hero :is(.hero-download-note, .hero-registration-note) {
+  color: var(--fx-on-sky-3) !important;
+}
+
+html[data-season] body.page-home .hero :is(.hero-download-cta, .hero-cta-pair) .button-primary {
+  background: var(--fx-cta) !important;
+  background-image: none !important;
+  color: var(--fx-cta-ink) !important;
+  box-shadow: 0 10px 24px -12px rgba(5, 5, 20, .55) !important;
+}
+
+html[data-season] body.page-home .hero :is(.hero-download-cta, .hero-cta-pair) .button-primary:hover {
+  background: var(--fx-cta-hover) !important;
+}
+
+html[data-season] body.page-home .hero .hero-cta-pair .button-secondary {
+  border-color: transparent !important;
+  background: rgba(255, 255, 255, .13) !important;
+  background-image: none !important;
+  color: var(--fx-on-sky) !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body.page-home .hero .hero-cta-pair .button-secondary:hover {
+  background: rgba(255, 255, 255, .21) !important;
+}
+
+html[data-season] body.page-home .hero-preview-wrap::before {
+  content: "";
+  position: absolute;
+  top: var(--fx-preview-cap-top);
+  right: 3%;
+  left: 3%;
+  z-index: 4;
+  height: 24px;
+  background: var(--fx-cap) center top / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .18));
+  pointer-events: none;
+}
+
+html[data-season] body.page-home .home-chat-preview {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 40px 80px -34px rgba(5, 5, 25, .7);
+}
+
+html[data-season] body.page-home :is(.section-title, .section-eyebrow, #faq-title) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home :is(.section-subtitle, .faq-more) {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-home :is(.section-eyebrow mark, #faq-title mark) {
+  border: 0;
+  background: var(--fx-accent);
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  box-shadow: 0 0 0 .05em #ffffff, 0 .07em 0 .05em var(--fx-line-2);
+  transform: rotate(-2deg);
+}
+
+html[data-season] body.page-home .feature-list li {
+  border: 1px solid var(--fx-line) !important;
+  border-radius: 22px !important;
+  background: var(--fx-panel) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 18px 40px -28px var(--fx-shadow) !important;
+  transition: border-color .25s, border-radius .45s var(--fx-spring), transform .35s var(--fx-spring) !important;
+}
+
+html[data-season] body.page-home .feature-list li:hover {
+  border-color: var(--fx-line-2) !important;
+  border-radius: 28px !important;
+  transform: translateY(-3px);
+}
+
+html[data-season] body.page-home .feature-list .feature-icon {
+  border: 1px solid var(--fx-accent-line);
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent) !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body.page-home .feature-list li h3 {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home .feature-list li p {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-home .download-panel {
+  overflow: visible;
+  border: 1px solid var(--fx-band-line) !important;
+  background: var(--fx-band-bg) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 26px 54px -38px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-home .download-panel::before {
+  content: "";
+  position: absolute;
+  top: var(--fx-panel-cap-top);
+  right: 5%;
+  left: 5%;
+  height: 22px;
+  background: var(--fx-cap) center top / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .1));
+  pointer-events: none;
+}
+
+html[data-season] body.page-home .download-panel .section-title {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home .download-panel .section-subtitle {
+  color: var(--fx-band-sub) !important;
+}
+
+html[data-season] body[class*="page-"] {
+  --pill-bg: var(--fx-accent);
+  --pill-bg-hover: var(--fx-accent-2);
+  --pill-shade: var(--fx-accent-shade);
+  --pill-ink: #ffffff;
+}
+
+html[data-season] body.page-home .download-platforms a {
+  border: 1px solid var(--fx-band-line) !important;
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: 0 6px 14px -12px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-home .download-platforms a svg {
+  color: var(--fx-accent);
+}
+
+html[data-season] body.page-home .download-platforms a:is(:hover, :focus-visible) {
+  border-color: var(--fx-accent) !important;
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home .download-platforms a[data-current] {
+  border-color: var(--fx-accent) !important;
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home .download-note {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-home .download-note a {
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-home .faq-list details {
+  border: 1px solid var(--fx-line) !important;
+  background: var(--fx-panel) !important;
+  box-shadow: 0 14px 30px -26px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-home .faq-list details:hover {
+  border-color: var(--fx-line-2) !important;
+}
+
+html[data-season] body.page-home .faq-list details[open] {
+  border-color: var(--fx-accent-line) !important;
+  background: var(--fx-panel) !important;
+}
+
+html[data-season] body.page-home .faq-list summary {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-home .faq-list summary:hover {
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-home .faq-list summary::after {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent) !important;
+}
+
+html[data-season] body.page-home .faq-list details[open] summary::after {
+  background: var(--fx-accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-season] body.page-home .faq-list .answer {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-home :is(.faq-list .answer a, .faq-more a) {
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) {
+  --dw-ink: var(--fx-on-sky);
+  --dw-ink-2: var(--fx-on-sky-2);
+  --dw-blue: var(--fx-sky-3);
+  --dw-blue-deep: var(--fx-hi);
+  background: var(--fx-sky-3) !important;
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero.mast-hero, .legal-hero, .status-hero)::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: calc(-1 * var(--fx-head, 0px)) 0 0 0 !important;
+  z-index: -2 !important;
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  opacity: 1 !important;
+  filter: none !important;
+  transform: none !important;
+  background: var(--fx-band-art), var(--fx-band-image) !important;
+  pointer-events: none;
+}
+
+html[data-season] body[class*="page-"] :is(.legal-hero, .status-hero)::after {
+  background: radial-gradient(circle at 10px 0, var(--fx-sky-3) 9px, transparent 9.5px) 0 0 / 20px 10px repeat-x !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) h1 {
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) h1 :is(.gradient-text, mark) {
+  color: var(--fx-hi-ink) !important;
+  -webkit-text-fill-color: var(--fx-hi-ink) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) :is(.lead, .hero-lead, .status-lead) {
+  color: var(--fx-on-sky-2) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) :is(.hero-note, .stamp, .status-meta) {
+  color: var(--fx-on-sky-3) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) :is(.lead a, .status-meta strong) {
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) .button-primary {
+  background: var(--fx-cta) !important;
+  background-image: none !important;
+  color: var(--fx-cta-ink) !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) .button-primary:hover {
+  background: var(--fx-cta-hover) !important;
+}
+
+html[data-season] body[class*="page-"] :is(section.mast-hero, .legal-hero, .status-hero) .button-secondary {
+  background: rgba(255, 255, 255, .13) !important;
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] .legal-hero .legal-tabs {
+  border-color: rgba(255, 255, 255, .12) !important;
+  background: rgba(255, 255, 255, .07) !important;
+}
+
+html[data-season] body[class*="page-"] .legal-hero .legal-tabs a {
+  background: rgba(255, 255, 255, .1) !important;
+  color: var(--fx-on-sky-2) !important;
+}
+
+html[data-season] body[class*="page-"] .legal-hero .legal-tabs a:hover {
+  background: rgba(255, 255, 255, .18) !important;
+  color: var(--fx-on-sky) !important;
+}
+
+html[data-season] body[class*="page-"] .legal-hero .legal-tabs a.on {
+  background: var(--fx-cta) !important;
+  color: var(--fx-cta-ink) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-card {
+  background: var(--fx-foot-art), var(--fx-foot) !important;
+  color: var(--fx-foot-text) !important;
+  box-shadow: 0 34px 70px -46px var(--fx-shadow) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-brand-link {
+  color: #ffffff !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-brand p,
+html[data-season] body[class*="page-"] .site-footer .footer-bottom {
+  color: var(--fx-foot-muted) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-col h3 {
+  color: var(--fx-foot-head) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer :is(.footer-col a, .footer-bottom a) {
+  color: var(--fx-foot-link) !important;
+  background-image: linear-gradient(var(--fx-foot-head), var(--fx-foot-head)) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer :is(.footer-col a, .footer-bottom a):is(:hover, :focus-visible) {
+  color: #ffffff !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .fpill {
+  background: var(--fx-cta) !important;
+  color: var(--fx-cta-ink) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .fpill:is(:hover, :focus-visible) {
+  background: var(--fx-cta-hover) !important;
+  color: var(--fx-cta-ink) !important;
+  box-shadow: 0 12px 24px -14px rgba(0, 0, 0, .6) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .social-links a {
+  background: rgba(255, 255, 255, .08) !important;
+  color: var(--fx-foot-link) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .social-links a:is(:hover, :focus-visible) {
+  background: var(--fx-cta) !important;
+  color: var(--fx-cta-ink) !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-wordmark {
+  background: none !important;
+  color: var(--fx-mark) !important;
+  -webkit-text-fill-color: var(--fx-mark) !important;
+  text-shadow: 0 .045em 0 var(--fx-mark-shadow);
+  filter: none !important;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-wordmark .fw-l:nth-child(even) {
+  color: var(--fx-mark-2);
+  -webkit-text-fill-color: var(--fx-mark-2);
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-wordmark .fw-l.is-hop {
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  text-shadow: 0 .045em 0 var(--fx-mark-shadow);
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-wordmark .fw-l.fx-accent {
+  position: relative;
+}
+
+html[data-season] body[class*="page-"] .site-footer .footer-wordmark .fw-l.fx-accent::after {
+  content: "";
+  position: absolute;
+  top: .62em;
+  left: calc(50% - .12em);
+  z-index: -1;
+  width: .24em;
+  height: calc(.36em * var(--fx-accent-size, 1));
+  background: var(--fx-letter-accent) center top / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+html[data-season] :is(.brand, .footer-brand-link) .brand-icon-seasonal-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  vertical-align: middle;
+}
+
+html[data-season] :is(.brand, .footer-brand-link) .brand-icon-seasonal-wrap > .brand-icon {
+  display: block;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+}
+
+html[data-season] .brand-seasonal-decoration {
+  position: absolute;
+  top: -9px;
+  right: -8px;
+  z-index: 2;
+  width: 25px;
+  height: 25px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+html[data-season] :is(.home-chat-preview, body:not([class*="page-"])) .brand-icon-seasonal-wrap {
+  display: contents;
+}
+
+html[data-season] :is(.home-chat-preview, body:not([class*="page-"])) .brand-seasonal-decoration {
+  display: none;
+}
+
+@media (min-width: 1400px) {
+  html[data-season] body.page-home .hero::after {
+    height: 156px;
+    background:
+      var(--fx-prop-left) left calc((100vw - 1160px) / 4 - 44px) bottom 26px / 88px auto no-repeat,
+      var(--fx-prop-right) right calc((100vw - 1160px) / 4 - 46px) bottom 24px / 92px auto no-repeat,
+      var(--fx-ground) center bottom / 100% 112px no-repeat !important;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-season] body[class*="page-"] .site-header.site-header,
+  html[data-season] body[class*="page-"] .site-header.site-header.is-scrolled {
+    padding-top: 30px !important;
+  }
+
+  html[data-season] body.page-home .hero::after {
+    height: 72px;
+  }
+}
+
+@media (max-width: 640px) {
+  html[data-season] :is(.brand, .footer-brand-link) .brand-icon-seasonal-wrap,
+  html[data-season] :is(.brand, .footer-brand-link) .brand-icon-seasonal-wrap > .brand-icon {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  html[data-season] .brand-seasonal-decoration {
+    top: -8px;
+    right: -7px;
+    width: 22px;
+    height: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-garland :is(.glow, .lit, .sway) {
+    animation: none;
+  }
+
+  html[data-season] body.page-home .feature-list li:hover {
+    transform: none;
+  }
+}
+
+html[data-season]:has(body[class*="page-"]:not(.page-home)) {
+  color-scheme: light;
+  background: var(--fx-page);
+}
+
+html[data-season] body[class*="page-"]:not(.page-home):not(.fx-none) {
+  background: var(--fx-page) !important;
+  background-image: none !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs {
+  --page: var(--fx-page);
+  --window: var(--fx-panel);
+  --sunken: var(--fx-panel-2);
+  --raised: var(--fx-accent-soft);
+  --divider: var(--fx-line);
+  --text: var(--fx-ink);
+  --text2: var(--fx-ink-2);
+  --muted: var(--fx-muted);
+  --accent: var(--fx-accent);
+  --accent-soft: var(--fx-accent-soft);
+  --link: var(--fx-accent-2);
+  --btn: var(--fx-panel);
+  --btn-top: var(--fx-panel);
+  --btn-shine: rgba(255, 255, 255, .9);
+  --btn-ring: var(--fx-line-2);
+  --btn-drop: rgba(0, 0, 0, .05);
+  --code: var(--fx-panel-2);
+  --dw-blue-deep: var(--fx-accent);
+}
+
+html[data-season] body.page-docs :is(.nav-title, .toc-title, .crumbs a:last-child, .crumbs span:last-child) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs :is(.nav-list a, .toc a, .sidebar-foot a, .crumbs a) {
+  color: var(--fx-ink-2) !important;
+}
+
+html[data-season] body.page-docs .nav-list a svg {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-docs .nav-list a:hover {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.nav-list a[aria-current="page"], .sidebar a[aria-current], .sidebar a.on, .sidebar a.active) {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent-2) !important;
+  box-shadow: inset 3px 0 0 var(--fx-accent) !important;
+}
+
+html[data-season] body.page-docs :is(.nav-list a[aria-current="page"] svg, .toc a[aria-current="true"]::before) {
+  color: var(--fx-accent) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.card, .cards > li > .card, .pager a) {
+  border-color: var(--fx-line) !important;
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 14px 30px -26px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.card:hover, .card:focus-visible, .cards > li > .card:hover, .pager a:hover) {
+  background: var(--fx-panel) !important;
+  box-shadow: 0 0 0 1px var(--fx-accent-line), 0 18px 36px -24px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.card strong, .cards > li > .card > strong, .cards > li > .card:hover > strong, .card:hover strong) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.card span:not(.card-icon), .cards > li > .card > span:not(.card-icon), .pager a small) {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.card-icon, .chip.accent, .meta .chip.accent) {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.docs-intro-links a, .docs-mobile-tools .menu-toggle, .button-secondary:not(.site-header *)) {
+  background: var(--fx-panel) !important;
+  background-image: none !important;
+  color: var(--fx-ink) !important;
+  box-shadow: 0 0 0 1px var(--fx-line-2) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .docs-intro-links a:hover {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .docs-intro .docs-eyebrow {
+  color: var(--fx-accent) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.prose a, .doc-body a) {
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .prose blockquote {
+  background: var(--fx-accent-soft) !important;
+  box-shadow: inset 3px 0 0 var(--fx-accent) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .prose th {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.doc-body code, .doc-body pre, .prose code) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.docs-mobile-tools .search, .docs-mobile-tools .search input) {
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) :is(.legal-sheet, .report-form, .legal-ask) {
+  border-color: var(--fx-line) !important;
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 18px 40px -30px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .legal-ask {
+  background: var(--fx-accent-soft) !important;
+  box-shadow: 0 0 0 1px var(--fx-accent-line) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .legal-ask h2 {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .legal-ask p {
+  color: var(--fx-ink-2) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .legal-ask .btns a {
+  background: var(--fx-accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .legal-ask .btns a + a {
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: inset 0 0 0 1px var(--fx-line-2);
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-form :is(.label, legend) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-form :is(.label em, .hint, .prefix span) {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-form :is(input[type=text], input[type=password], select, textarea, .prefix) {
+  background-color: var(--fx-panel-2) !important;
+  box-shadow: inset 0 0 0 1.5px var(--fx-line) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-form .prefix input {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-form :is(input, textarea)::placeholder {
+  color: var(--fx-muted) !important;
+  opacity: .8;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-form :is(input[type=text]:focus-visible, input[type=password]:focus-visible, select:focus-visible, textarea:focus-visible, .prefix:focus-within) {
+  background-color: var(--fx-panel) !important;
+  box-shadow: inset 0 0 0 2px var(--fx-accent) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .reason {
+  background: var(--fx-panel-2) !important;
+  box-shadow: inset 0 0 0 1.5px var(--fx-line) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .reason:hover {
+  background: var(--fx-accent-soft) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .reason:has(input:checked) {
+  background: var(--fx-accent) !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-note.err {
+  background: #fde8e6 !important;
+  box-shadow: inset 0 0 0 1px #f2a39b !important;
+  color: #9b2c22 !important;
+}
+
+html[data-season] body.page-appeal:not(.fx-none) :is(.appeal-stage > p, #restriction p, .appeal-meta, .appeal-top) {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-appeal:not(.fx-none) .appeal-stage h2,
+html[data-season] body.page-appeal:not(.fx-none) #restriction h2 {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-appeal:not(.fx-none) .appeal-top {
+  border-bottom-color: var(--fx-line) !important;
+}
+
+html[data-season] body.page-appeal:not(.fx-none) #restriction p.note {
+  background: var(--fx-panel-2) !important;
+  box-shadow: inset 0 0 0 1px var(--fx-line) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-appeal:not(.fx-none) .appeal-secondary {
+  background: var(--fx-panel-2) !important;
+  box-shadow: inset 0 0 0 1.5px var(--fx-line-2) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .legal-tabs {
+  border-color: var(--fx-line) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-done {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-docs:not(.fx-none) .report-done button {
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season]:has(body.page-status) {
+  --bg: var(--fx-page);
+  --panel: var(--fx-panel);
+  --panel-raised: var(--fx-panel-2);
+  --line: var(--fx-line);
+  --line-strong: var(--fx-line-2);
+  --text: var(--fx-ink);
+  --muted: var(--fx-ink-2);
+  --quiet: var(--fx-muted);
+  --empty: var(--fx-line);
+}
+
+html[data-season] body.page-status:not(.fx-none) .service {
+  box-shadow: 0 14px 30px -26px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-status:not(.fx-none) .history-head h2 mark {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-status:not(.fx-none) .history-ranges {
+  background: var(--fx-panel) !important;
+}
+
+html[data-season] body.page-status:not(.fx-none) .history-ranges button:hover {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-status:not(.fx-none) .history-ranges button[aria-pressed="true"] {
+  background: var(--fx-accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-season] body.page-status:not(.fx-none) :is(.legend .no-data, .bars .no-data) {
+  background: var(--fx-line-2) !important;
+}
+
+html[data-season] body.page-updates:not(.fx-none) {
+  --up-sheet: var(--fx-panel);
+  --up-sheet-line: var(--fx-line);
+  --up-line: var(--fx-line);
+  --up-text: var(--fx-ink-2);
+  --up-strong: var(--fx-ink);
+  --up-muted: var(--fx-muted);
+  --up-accent: var(--fx-accent);
+  --up-accent-soft: var(--fx-accent-soft);
+  --up-rail: var(--fx-line-2);
+  --up-hover: var(--fx-accent-soft);
+  --up-new: var(--fx-accent);
+}
+
+html[data-season] body.page-updates:not(.fx-none) .changelog-sheet {
+  box-shadow: 0 0 0 1px var(--fx-line), 0 24px 50px -40px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-updates:not(.fx-none) :is(.status, .status-icon, .article-content) {
+  border-color: var(--fx-line) !important;
+  background: var(--fx-panel) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-updates:not(.fx-none) .back-link {
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.section, main) {
+  background: transparent !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.section-title, .card h3) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.section-sub, .card p, .card p.desc, .card .description, .platform-note, .notes, .soon, .meta) {
+  color: var(--fx-muted) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.card, .grid .card, .faq > div, .faq div) {
+  border-color: var(--fx-line) !important;
+  background: var(--fx-panel) !important;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 14px 30px -26px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) .grid .card:hover {
+  background: var(--fx-panel) !important;
+  box-shadow: 0 0 0 1px var(--fx-accent-line), 0 18px 36px -24px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) .grid .card[data-current] {
+  background: var(--fx-panel) !important;
+  box-shadow: 0 0 0 2px var(--fx-accent), 0 18px 36px -24px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.os-icon, .get-icon, .notes, .pill) {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.guide, .other a, .faq a, .tag) {
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.faq h4) {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) .download-dropdown-trigger {
+  border-color: var(--fx-accent-line) !important;
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-accent-2) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.download-dropdown-trigger:hover, .download-dropdown[open] > .download-dropdown-trigger, .download-direct) {
+  border-color: var(--fx-accent) !important;
+  background: var(--fx-accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) .download-dropdown-menu {
+  border-color: var(--fx-line) !important;
+  background: var(--fx-panel) !important;
+  box-shadow: 0 20px 40px -20px var(--fx-shadow) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) .download-dropdown-option {
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) :is(.download-dropdown-option:hover, .download-dropdown-option:focus-visible) {
+  background: var(--fx-accent-soft) !important;
+  color: var(--fx-ink) !important;
+}
+
+html[data-season] body.page-download:not(.fx-none) .download-dropdown-option .size {
+  color: var(--fx-muted) !important;
+}
+
+@media (max-width: 760px) {
+  html[data-season] body[class*="page-"] .fx-garland {
+    height: 40px;
+  }
+
+  html[data-season] body.page-docs:not(.fx-none) :is(.sidebar) {
+    background: var(--fx-panel) !important;
+  }
+}

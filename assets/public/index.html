@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Text, voice, video and private encrypted messages for your community. Free, with no subscriptions and no ads." />
+    <meta name="color-scheme" content="dark" />
+    <title>__INSTANCE_NAME__ — A place to feel at home</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      @font-face{font-family:"gg sans";font-weight:400;font-display:swap;src:url(/assets/66d715454104d24e.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:500;font-display:swap;src:url(/assets/b272b33815319bae.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:600;font-display:swap;src:url(/assets/2df2c3ff74408972.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:800;font-display:swap;src:url(/assets/b2fdbe507d6ce9ef.woff2) format("woff2")}
+
+      :root {
+        color-scheme: dark;
+        --night: #10121c;
+        --deck: #171a28;
+        --raised: #20243a;
+        --line: rgba(224, 229, 255, .09);
+        --line-strong: rgba(224, 229, 255, .16);
+        --ink: #f3f4ff;
+        --mist: #a9b0cb;
+        --quiet: #7d85a3;
+        --blurple: #3987ff;
+        --blurple-deep: #2463d9;
+        --blurple-soft: rgba(57, 135, 255, .14);
+        --good: #6fdcae;
+        --warn: #f5c46b;
+        --bad: #ff7d8a;
+        --font: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+        --width: 1180px;
+        font-family: var(--font);
+      }
+      * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(169, 176, 203, .35) transparent; }
+      html { scroll-behavior: smooth; scroll-padding-top: 96px; -webkit-font-smoothing: antialiased; }
+      body { margin: 0; overflow-x: clip; background: var(--night); color: var(--ink); font-size: 16px; line-height: 1.6; }
+      a { color: inherit; text-decoration: none; text-underline-offset: 4px; }
+      button, select { font: inherit; }
+      :focus-visible { outline: 2px solid #c5ddff; outline-offset: 3px; }
+      ::selection { background: rgba(57, 135, 255, .4); }
+      h1, h2, h3, p { margin-top: 0; }
+      .skip { position: absolute; top: 10px; left: 10px; z-index: 200; padding: 9px 14px; border-radius: 10px; background: #fff; color: #191b28; transform: translateY(-180%); }
+      .skip:focus { transform: none; }
+      .wrap { width: min(var(--width), 100% - 48px); margin-inline: auto; }
+
+      /* Buttons keep Dawgcord's raised, lit-from-above look. */
+      .button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 650; line-height: 1.1; white-space: nowrap; cursor: pointer; transition: filter .15s, transform .18s, box-shadow .18s; }
+      .button:hover { transform: translateY(-1px); }
+      .button:active { transform: translateY(0) scale(.98); }
+      .button svg { width: 17px; height: 17px; flex: none; }
+      .button-primary { background: linear-gradient(180deg, #3987ff 0%, #2463d9 100%); color: #fff; text-shadow: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 3px 10px rgba(27,91,196,.22); }
+      .button-primary:hover { background: linear-gradient(180deg, #4b92ff 0%, #2d70e8 100%); }
+      .button-secondary, .button-light { background: linear-gradient(180deg, #363c56 0%, #252a3e 100%); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), inset 0 -1px 0 rgba(0, 0, 0, .2), 0 0 0 1px rgba(6, 8, 24, .75), 0 2px 3px rgba(0, 0, 0, .2), 0 4px 10px rgba(0, 0, 0, .14); }
+      .button-secondary:hover, .button-light:hover { background: linear-gradient(180deg, #424965 0%, #2d3249 100%); }
+      .button-big { min-height: 54px; padding: 0 24px; border-radius: 15px; font-size: 16px; }
+      .button-big svg { width: 21px; height: 21px; }
+      .auth-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+
+      /* Header: sits on the hero, then shrinks to the white brand capsule on scroll. */
+      .site-header { position: absolute; inset: 0 0 auto; z-index: 50; }
+      .header-inner { display: flex; align-items: center; gap: 18px; width: min(1320px, 100%); min-height: 72px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 32px); }
+      .brand { display: inline-flex; align-items: center; gap: 10px; flex: none; color: var(--ink); font-size: 18px; font-weight: 800; letter-spacing: -.035em; }
+      .brand-icon { display: block; width: 34px; height: 34px; flex: none; border-radius: 11px; object-fit: cover; }
+      .main-nav { display: flex; align-items: center; gap: 2px; margin-left: 10px; }
+      .main-nav a { padding: 8px 12px; border-radius: 10px; color: #c9cee4; font-size: 14px; font-weight: 600; transition: background .15s, color .15s; }
+      .main-nav a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+      .header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+      .header-actions .button { min-height: 40px; padding-inline: 15px; font-size: 14px; }
+      .mobile-menu-toggle { display: none; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: linear-gradient(180deg, #343b55, #20263b); box-shadow: inset 0 1px rgba(255, 255, 255, .12), 0 0 0 1px rgba(8, 10, 30, .7); color: var(--ink); cursor: pointer; }
+      .mobile-menu-toggle svg { width: 18px; height: 18px; }
+      .mobile-navigation[hidden] { display: none !important; }
+      .mobile-navigation{position:absolute;top:calc(100% + 6px);left:50%;z-index:60;display:grid;width:min(1320px, calc(100% - 24px));gap:2px;translate:-50% 0;padding:8px;border:1px solid var(--line-strong);border-radius:18px;background:rgba(23, 26, 40, .97);box-shadow:0 24px 50px rgba(0, 0, 0, .4);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+      .mobile-navigation a { display: flex; align-items: center; min-height: 46px; padding: 0 14px; border-radius: 11px; color: #d7dbef; font-size: 15px; font-weight: 600; }
+      .mobile-navigation a:hover { background: var(--blurple-soft); color: #fff; }
+
+
+      .page-home.is-authenticated .hero-registration-note { display: none; }
+
+      /* Hero */
+      .hero { position: relative; isolation: isolate; display: grid; place-items: center; min-height: min(88svh, 900px); padding: 128px 0 150px; text-align: center; }
+      .hero::before { position: absolute; inset: 0; z-index: -2; content: ""; background: radial-gradient(60% 55% at 50% 0%, rgba(57,135,255,.2), transparent 70%), radial-gradient(40% 40% at 50% 8%, rgba(255, 255, 255, .07), transparent 70%), linear-gradient(180deg, #1a1d30 0%, var(--night) 78%); }
+      .hero::after { position: absolute; inset: 0; z-index: -1; content: ""; background-image: radial-gradient(rgba(120,170,255,.15) 1px, transparent 1.3px); background-size: 26px 26px; -webkit-mask-image: radial-gradient(70% 60% at 50% 30%, #000 10%, transparent 75%); mask-image: radial-gradient(70% 60% at 50% 30%, #000 10%, transparent 75%); opacity: .55; }
+      .hero-copy { width: min(1000px, 100% - 40px); }
+      .hero h1 { max-width: 15ch; margin: 0 auto; font-size: clamp(50px, 8.6vw, 112px); font-weight: 800; line-height: .95; letter-spacing: -.06em; text-wrap: balance; }
+      .gradient-text { background: linear-gradient(100deg, #c5ddff 0%, #78aaff 45%, #3987ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .04em; }
+      .hero-lead { max-width: 34em; margin: 26px auto 34px; color: #bfc5dc; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.6; text-wrap: pretty; }
+      .hero .auth-actions { justify-content: center; }
+      .hero-registration-note { margin: 14px 0 0; color: var(--quiet); font-size: 13px; }
+      .hero-download { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 18px; margin: 34px 0 0; }
+      .get-card { display: inline-flex; align-items: center; gap: 14px; min-height: 64px; padding: 9px 20px 9px 9px; border-radius: 18px; background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .035)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), 0 18px 40px rgba(0, 0, 0, .3); text-align: left; transition: transform .18s, box-shadow .18s; }
+      .get-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(120,170,255,.4), 0 22px 46px rgba(0, 0, 0, .34); }
+      .get-icon { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 13px; background: linear-gradient(180deg, #4b92ff, #2463d9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 1px rgba(36,99,217,.72); color: #fff; }
+      .get-icon svg { width: 22px; height: 22px; }
+      .get-text { display: grid; gap: 1px; }
+      .get-label { font-size: 15px; font-weight: 700; }
+      .get-note { color: var(--mist); font-size: 12.5px; }
+      .get-card > svg { width: 18px; height: 18px; margin-left: 4px; color: var(--mist); }
+      .get-other { display: inline-flex; align-items: center; gap: 7px; color: #c5ddff; font-size: 14px; font-weight: 650; }
+      .get-other svg { width: 16px; height: 16px; transition: transform .18s; }
+      .get-other:hover svg { transform: translateX(3px); }
+
+      /* The one moment of motion: the hero settles in on load. */
+      @media (prefers-reduced-motion: no-preference) {
+        .hero-copy > * { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+        .hero-copy > :nth-child(2) { animation-delay: .06s; }
+        .hero-copy > :nth-child(3) { animation-delay: .14s; }
+        .hero-copy > :nth-child(n+4) { animation-delay: .22s; }
+        .live { animation: rise .8s .3s cubic-bezier(.2, .7, .2, 1) both; }
+        @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+      }
+
+      /* Live panel overlapping the hero */
+      .live { position: relative; z-index: 2; margin-top: -92px; padding: clamp(22px, 3.4vw, 36px); border-radius: 32px; background: rgba(23, 26, 40, .94); box-shadow: inset 0 0 0 1px var(--line-strong), 0 40px 90px rgba(0, 0, 0, .45); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+      .live-head { display: flex; align-items: center; justify-content: space-between; gap: 22px; margin-bottom: 28px; }
+      .live-intro { display: flex; align-items: center; gap: 18px; }
+      .live-mark { display: grid; place-items: center; width: 62px; height: 62px; flex: none; border-radius: 19px; background: linear-gradient(180deg, #4b92ff, #2463d9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 10px 26px rgba(36,99,217,.24); }
+      .live-mark .brand-icon { width: 62px; height: 62px; border-radius: 19px; }
+      .live h2 { max-width: 26ch; margin: 0 0 4px; font-size: clamp(21px, 2.3vw, 28px); font-weight: 800; line-height: 1.15; letter-spacing: -.03em; }
+      .live-intro p { max-width: 54ch; margin: 0; color: var(--mist); font-size: 14.5px; }
+      .live-tiles { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 12px; }
+      .tile { padding: 20px 22px; border-radius: 20px; background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px var(--line); }
+      .tile-name { margin: 0 0 10px; color: var(--quiet); font-size: 13px; font-weight: 600; }
+      .tile-value { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -.03em; }
+      .tile-detail { margin: 6px 0 0; color: var(--quiet); font-size: 13px; }
+      .status-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; background: var(--quiet); }
+      [data-status="none"] .status-dot { background: var(--good); box-shadow: 0 0 0 4px rgba(111, 220, 174, .15); }
+      [data-status="minor"] .status-dot, [data-status="maintenance"] .status-dot { background: var(--warn); box-shadow: 0 0 0 4px rgba(245, 196, 107, .15); }
+      [data-status="major"] .status-dot, [data-status="critical"] .status-dot { background: var(--bad); box-shadow: 0 0 0 4px rgba(255, 125, 138, .15); }
+      .platform-icons { display: flex; flex-wrap: wrap; gap: 8px; }
+      .platform-icons span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .05); color: #d9dcf3; }
+      .platform-icons svg { width: 18px; height: 18px; }
+
+      /* Sections */
+      .section { padding: 112px 0 0; }
+      .section-title { max-width: 18ch; margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; line-height: 1.02; letter-spacing: -.05em; text-wrap: balance; }
+      .section-subtitle { max-width: 44ch; margin: 18px 0 0; color: var(--mist); font-size: 17px; line-height: 1.65; }
+      .centered { text-align: center; }
+      .centered .section-title, .centered .section-subtitle { margin-inline: auto; }
+
+      .features { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(36px, 7vw, 100px); align-items: start; }
+      .features-head { position: sticky; top: 110px; }
+      .feature-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 34px; margin: 0; padding: 0; list-style: none; }
+      .feature-list li { padding: 26px 0 30px; border-top: 1px solid var(--line-strong); }
+      .feature-icon { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 18px; border-radius: 13px; background: linear-gradient(145deg, #7f8aff, #5969d9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 8px 22px rgba(81, 95, 220, .22); color: #fff; }
+      .feature-icon svg { width: 21px; height: 21px; }
+      .feature-list h3 { margin: 0 0 8px; font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+      .feature-list p { max-width: 34ch; margin: 0; color: var(--mist); font-size: 15px; line-height: 1.65; }
+
+      .download-panel { position: relative; overflow: hidden; padding: clamp(34px, 6vw, 72px) clamp(20px, 5vw, 64px); border-radius: 32px; background: radial-gradient(70% 90% at 50% -10%, rgba(111, 126, 255, .26), transparent 70%), var(--deck); box-shadow: inset 0 0 0 1px var(--line-strong); text-align: center; }
+      .download-panel .section-title, .download-panel .section-subtitle { margin-inline: auto; }
+      .download-main { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 34px; }
+      .download-platforms { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 900px; margin: 22px auto 0; }
+      .download-platforms a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--line-strong); color: #d7dbf0; font-size: 14px; font-weight: 600; transition: background .15s, box-shadow .15s; }
+      .download-platforms a:hover { background: var(--blurple-soft); box-shadow: inset 0 0 0 1px rgba(57, 135, 255, .4); }
+      .download-platforms a[data-current] { background: rgba(57, 135, 255, .17); box-shadow: inset 0 0 0 1px rgba(57, 135, 255, .55); color: #fff; }
+      .download-platforms svg { width: 18px; height: 18px; flex: none; opacity: .85; }
+      .download-note { margin: 20px 0 0; color: var(--quiet); font-size: 13px; }
+      .download-note a { color: #b1d2ff; text-decoration: underline; }
+      .faq-list { display:grid; gap:12px; max-width:820px; margin:42px auto 0; }
+      .faq-list details { position:relative; overflow:hidden; border:1px solid #27321f; border-radius:20px; background:#151b12; box-shadow:0 12px 30px rgba(0,0,0,.12),inset 0 1px rgba(255,255,255,.025); transition:border-color .25s ease,border-radius .45s cubic-bezier(.3,1.5,.55,1),background .2s ease; }
+      .faq-list details:hover { border-radius:25px; border-color:#3a4a2d; }
+      .faq-list details[open] { border-color:rgba(155,227,90,.38); border-radius:24px; background:#182014; }
+      .faq-list summary { position:relative; display:flex; align-items:center; justify-content:space-between; gap:18px; min-height:68px; padding:17px 22px; border-radius:inherit; color:#eaf6dc; font-size:16px; font-weight:750; cursor:pointer; list-style:none; transition:color .2s ease; }
+      .faq-list summary::-webkit-details-marker { display:none; }
+      .faq-list summary::after { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:10px; background:#202a19; color:#9be35a; content:"+"; font-size:22px; font-weight:500; line-height:1; transition:transform .42s cubic-bezier(.3,1.5,.55,1),background .2s,color .2s,border-radius .42s cubic-bezier(.3,1.5,.55,1); }
+      .faq-list details[open] summary::after { transform:rotate(135deg); border-radius:50%; background:#8a5cf6; color:#fff; }
+      .faq-list summary:hover { color:#fff; }
+      .faq-list .answer { max-width:70ch; padding:0 22px 22px; color:#a9bb93; font-size:14.5px; line-height:1.75; animation:faq-answer-in .38s cubic-bezier(.3,1.5,.55,1) both; }
+      .faq-list .answer p { margin:0; }
+      .faq-list .answer a { color:#b7f07a; text-decoration:underline; text-decoration-color:rgba(183,240,122,.35); }
+      @keyframes faq-answer-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+      @media(max-width:640px) { .faq-list summary { min-height:62px; padding:15px 17px; font-size:15px; } .faq-list .answer { padding:0 17px 18px; } }
+      @media(prefers-reduced-motion:reduce) { .faq-list details,.faq-list summary::after,.faq-list .answer { transition:none!important; animation:none!important; } }
+
+
+      /* Footer: a card that sits inside the page, like the panels above it. */
+      .site-footer { padding: 0 clamp(12px, 2vw, 24px) clamp(12px, 2vw, 24px); }
+      .footer-card { width: min(1320px, 100%); margin-inline: auto; padding: clamp(28px, 4vw, 48px) clamp(22px, 4vw, 48px) 0; border-radius: 30px; background: radial-gradient(50% 120% at 0% 0%, rgba(57, 135, 255, .1), transparent 70%), #141725; box-shadow: inset 0 0 0 1px var(--line); }
+      .footer-top { display: grid; grid-template-columns: minmax(240px, 1.3fr) repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); padding-bottom: 36px; }
+      .footer-brand-link { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 22px; font-weight: 800; letter-spacing: -.045em; }
+      .footer-brand-link .brand-icon { width: 34px; height: 34px; }
+      .footer-brand p { max-width: 300px; margin: 14px 0 20px; color: var(--quiet); font-size: 13.5px; line-height: 1.7; }
+      .footer-col h3 { margin: 4px 0 14px; color: #a9cfff; font-size: 14px; font-weight: 700; }
+      .footer-col a { display: block; width: fit-content; margin: 9px 0; color: #b4bbd5; font-size: 14px; transition: color .15s; }
+      .footer-col a:hover { color: #fff; }
+      .footer-label { display: block; margin: 0 0 9px; color: var(--quiet); font-size: 12.5px; font-weight: 600; }
+      .footer-language { position: relative; max-width: 240px; }
+      .language-select-native { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; clip-path: inset(50%) !important; opacity: 0 !important; pointer-events: none !important; }
+      .language-dropdown { position: relative; width: 100%; }
+      .language-dropdown-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 42px; padding: 0 13px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #292f47, #20253a); box-shadow: inset 0 0 0 1px var(--line-strong); color: #eff1ff; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+      .language-dropdown-trigger svg { width: 16px; height: 16px; flex: none; color: #a9cfff; transition: transform .16s; }
+      .language-dropdown.open .language-dropdown-trigger svg { transform: rotate(180deg); }
+      .language-dropdown-menu[hidden] { display: none !important; }
+      .language-dropdown-menu { position: absolute; right: 0; bottom: calc(100% + 8px); left: 0; z-index: 80; display: grid; gap: 2px; max-height: 300px; overflow-y: auto; padding: 6px; border-radius: 14px;   }
+      .language-dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px; background: transparent; color: #bbc3dc; font-size: 13px; text-align: left; cursor: pointer; }
+      .language-dropdown-option:hover, .language-dropdown-option[aria-selected="true"] { background: var(--blurple-soft); color: #fff; }
+      .language-dropdown-option svg { width: 14px; height: 14px; color: #a9cfff; }
+      .footer-social { margin-top: 22px; }
+      .social-links { display: flex; flex-wrap: wrap; gap: 8px; }
+      .social-links a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(255, 255, 255, .045); box-shadow: inset 0 0 0 1px var(--line); color: #c9cfe6; transition: background .15s, color .15s; }
+      .social-links a:hover { background: var(--blurple-soft); color: #fff; }
+      .social-links svg { width: 17px; height: 17px; }
+      .social-links span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0 24px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 12.5px; }
+      .footer-bottom > span { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+      .footer-bottom a { color: #b8c0e0; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .22); text-underline-offset: 3px; }
+
+      @media (max-width: 1000px) {
+        .live-tiles { grid-template-columns: 1fr 1fr; }
+        .live-tiles .tile:first-child { grid-column: 1 / -1; }
+        .features { grid-template-columns: minmax(230px, .82fr) minmax(0, 1.18fr); gap: clamp(24px, 4vw, 48px); }
+        .features-head { position: sticky; top: 96px; align-self: start; }
+        .footer-top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .footer-brand { grid-column: 1 / -1; }
+      }
+      @media (max-width: 620px) {
+        .features { grid-template-columns: minmax(0, 1fr); }
+        .features-head { position: static; }
+      }
+      @media (max-width: 850px) {
+        .main-nav { display: none; }
+        .mobile-menu-toggle { display: grid; }
+        .header-actions .button { min-height: 38px; padding-inline: 12px; font-size: 13px; }
+        .live-head { align-items: flex-start; flex-direction: column; }
+      }
+      @media (max-width: 620px) {
+        .wrap { width: calc(100% - 28px); }
+        .header-inner { gap: 10px; padding-inline: 14px; }
+        .brand { font-size: 16px; }
+        .brand-icon { width: 30px; height: 30px; }
+        .header-actions .button-secondary { display: inline-flex; }
+        .hero { min-height: 0; padding: 112px 0 132px; }
+        .hero h1 { font-size: clamp(46px, 14vw, 64px); }
+        .hero .auth-actions .button { flex: 1 1 auto; }
+        .get-card { width: 100%; }
+        .live { margin-top: -84px; border-radius: 26px; }
+        .live-intro { align-items: flex-start; }
+        .live-mark, .live-mark .brand-icon { width: 48px; height: 48px; border-radius: 15px; }
+        .live-tiles { grid-template-columns: minmax(0, 1fr); }
+        .section { padding-top: 84px; }
+        .feature-list { grid-template-columns: minmax(0, 1fr); }
+        .download-main .button-big { width: 100%; }
+        .faq-list summary { padding: 17px 18px; font-size: 15.5px; }
+        .faq-list .answer { padding: 0 18px 18px; }
+        .footer-top { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 18px; }
+        .footer-bottom { align-items: flex-start; flex-direction: column; gap: 8px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+
+      .hero-download-cta{display:flex;justify-content:center;margin:0 auto 18px}.hero-download-cta .button{min-height:48px;padding:0 22px;border-radius:13px;font-size:15px}.hero-download-cta .button-primary{background:linear-gradient(180deg,#3987ff 0%,#2463d9 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(27,91,196,.22)}
+      @media(max-width:640px){.hero-download-cta .button{width:auto;min-height:46px}}
+      .hero-download-cta{display:flex;justify-content:center;margin:30px auto 0}
+      .hero-download-cta .button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:60px;padding:0 30px;border-radius:999px;font-size:16px;font-weight:750}
+      .hero-download-cta .button svg{width:21px;height:21px;flex:none}
+      .hero-download-note{margin:13px 0 0;color:#a1a1aa;font-size:13px;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums}
+      .page-home .hero h1 .gradient-text{display:inline-block;margin:.025em .015em .08em;padding:.045em .15em .07em;border:4px solid #fff;border-radius:24px;background:#3987ff;color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;text-shadow:none;box-shadow:0 6px 0 rgba(57,135,255,.42);transform:rotate(-1.7deg)}
+      [data-scroll-reveal]{opacity:0;filter:blur(10px);transform:translate3d(0,16px,0) scale(.99);transition:opacity .72s ease,filter .72s ease,transform .72s cubic-bezier(.2,.7,.2,1);transition-delay:calc(var(--reveal-order,0)*55ms)}
+      [data-scroll-reveal].is-visible{opacity:1;filter:blur(0);transform:none}
+      @media(prefers-reduced-motion:reduce){[data-scroll-reveal]{opacity:1;filter:none;transform:none;transition:none}}
+      @media(max-width:620px){.hero-download-cta .button{width:auto;max-width:100%;min-height:54px;padding:0 22px}.page-home .hero h1 .gradient-text{border-width:3px;border-radius:17px}}
+
+    </style>
+      <link rel="stylesheet" href="/assets/site-shell.css?v=20261101-build-23" />
+  <link rel="stylesheet" href="/assets/site-footer.css?v=20261031-build-16" />
+    <meta name="theme-color" content="#4a8bef" />
+    <link rel="canonical" href="https://dawgcord.lol/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="__INSTANCE_NAME__" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="__INSTANCE_NAME__ — A place to feel at home" />
+    <meta property="og:description" content="Text, voice, video and private encrypted messages for your community. Free, with no subscriptions and no ads." />
+    <meta property="og:url" content="https://dawgcord.lol/" />
+    <meta property="og:image" content="__INSTANCE_ICON_URL__" />
+    <meta property="og:image:alt" content="__INSTANCE_NAME__ instance icon" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="__INSTANCE_NAME__ — A place to feel at home" />
+    <meta name="twitter:description" content="Text, voice, video and private encrypted messages for your community. Free, with no subscriptions and no ads." />
+    <meta name="twitter:image" content="__INSTANCE_ICON_URL__" />
+    <meta name="twitter:image:alt" content="__INSTANCE_NAME__ instance icon" />
+    <link rel="stylesheet" href="/assets/site-masthead.css?v=20261101-m5" />
+    <link rel="stylesheet" href="/assets/assets/home-chat-preview/preview.css?v=20261101-icons-1" />
+  </head>
+  <body class="page-home">
+    <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+        <div class="header-actions">
+          <div class="auth-actions site-auth-actions nav-auth-duo" data-auth-actions data-site-auth-actions aria-label="Account actions">
+            <a class="button button-secondary" href="/login" data-sign-in data-auth-link>Log in</a>
+            <a class="button button-primary" href="/download/" data-header-download>Download</a>
+          </div>
+        </div>
+      </div>
+</header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title" data-i18n="heroTitle">A place to feel <span class="gradient-text">at home.</span></h1>
+          <p class="hero-lead" data-i18n="heroLead">Text, voice, video, and private conversations in one place. Free to use, right in your browser.</p>
+          <div class="hero-download-cta">__HERO_DOWNLOAD__</div>
+          <p class="hero-download-note" data-download-note>__DOWNLOAD_NOTE__</p>
+<!--           <div class="auth-actions" data-auth-actions data-size="big">__ACTIONS__</div> -->
+          <p class="hero-registration-note">__JOIN_NOTE__</p>
+        </div>
+        <!-- HOMEPAGE CHAT PREVIEW: edit the layout here; icon paths are in /assets/assets/home-chat-preview/icons.svg. -->
+        <div class="hero-preview-wrap" data-reveal>
+          <div class="home-chat-preview" role="img" aria-label="Animated Discord-style Dawgcord server preview with server icons, channels, messages, voice controls, and an online member list">
+            <div class="hcp-chrome">
+              <span class="hcp-chrome-title"><img class="hcp-chrome-icon" src="__INSTANCE_ICON_URL__" width="16" height="16" alt="" decoding="async" /><span>Dawgcord Café</span></span>
+            </div>
+            <div class="hcp-app">
+              <aside class="hcp-rail" aria-hidden="true">
+                <span class="hcp-server-icon home">__INSTANCE_ICON__</span>
+                <span class="hcp-rail-divider"></span>
+                <span class="hcp-server-icon active cat" title="Dawgcord Café"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#cat"></use></svg></span>
+                <span class="hcp-server-icon games" title="Cozy Games"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#gamepad"></use></svg></span>
+                <span class="hcp-server-icon art" title="Art Corner"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#palette"></use></svg></span>
+                <span class="hcp-server-icon garden" title="Garden Club"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#sprout"></use></svg></span>
+                <span class="hcp-server-icon music" title="Music Lounge"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#headphones"></use></svg></span>
+                <span class="hcp-server-icon add" title="Add a server"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#plus"></use></svg></span>
+                <span style="flex:1"></span>
+                <span class="hcp-server-icon discover" title="Discover servers"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#browse"></use></svg></span>
+              </aside>
+              <aside class="hcp-channels" aria-hidden="true">
+                <div class="hcp-server-banner">
+                  <span class="hcp-server-name">Dawgcord Café <span class="hcp-server-chevron"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#chevron"></use></svg></span></span>
+                  <span class="hcp-server-shortcut"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#user-plus"></use></svg></span>
+                </div>
+                <div class="hcp-channel-scroll">
+                  <div class="hcp-server-links">
+                    <div class="hcp-server-link"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#guide"></use></svg>Server Guide</div>
+                    <div class="hcp-server-link"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#calendar"></use></svg>Events</div>
+                    <div class="hcp-server-link"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#browse"></use></svg>Browse Channels</div>
+                    <div class="hcp-server-link"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#members"></use></svg>Members</div>
+                  </div>
+                  <div class="hcp-channel-heading"><span>Text Channels</span><span aria-hidden="true"><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#plus"></use></svg></span></div>
+                  <div class="hcp-channel active"><span class="hash"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#hash"></use></svg></span><span>general</span><span class="channel-end"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#user-plus"></use></svg><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#gear"></use></svg></span></div>
+                  <div class="hcp-channel"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#megaphone"></use></svg><span>announcements</span></div>
+                  <div class="hcp-channel"><span class="hash"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#hash"></use></svg></span><span>art-corner</span></div>
+                  <div class="hcp-channel"><span class="hash"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#hash"></use></svg></span><span>music</span></div>
+                  <div class="hcp-channel"><span class="hash"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#hash"></use></svg></span><span>cozy-games</span></div>
+                  <div class="hcp-channel-heading"><span>Voice Channels</span><span aria-hidden="true"><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#plus"></use></svg></span></div>
+                  <div class="hcp-channel"><svg class="hcp-icon" aria-hidden="true" style="color:#89838d"><use href="/assets/assets/home-chat-preview/icons.svg#speaker"></use></svg><span>lounge</span><span class="channel-end">2</span></div>
+                </div>
+                <div class="hcp-userbar">
+                  <span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/mochi.webp" alt="" /></span>
+                  <span class="hcp-user-ident"><b>realblackhu</b><small>Online</small></span>
+                  <span class="hcp-user-actions" aria-hidden="true"><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#mic"></use></svg></span><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#headset"></use></svg></span><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#gear"></use></svg></span></span>
+                </div>
+              </aside>
+              <section class="hcp-chat">
+                <header class="hcp-topbar">
+                  <div class="hcp-channel-title"><span class="hash"><svg class="hcp-icon" aria-hidden="true"><use href="/assets/assets/home-chat-preview/icons.svg#hash"></use></svg></span><b>general</b><span class="topic">· the main room. grab a seat, share your dawgs</span></div>
+                  <div class="hcp-top-actions" aria-hidden="true"><span title="Notifications"><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#bell"></use></svg></span><span title="Pinned messages"><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#pin"></use></svg></span><span title="Member list"><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#members"></use></svg></span><span class="hcp-search">Search Dawgcord Café <svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#search"></use></svg></span></div>
+                </header>
+                <div class="hcp-messages">
+                  <div class="hcp-welcome">👋 Wave to say hi!</div>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/juniper.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-pink">snwyy</b><time>3:17 PM</time></div><p>morning, the café is open ☕</p></div>
+                  </article>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/noodle.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-green">pip</b><time>3:17 PM</time></div><p>first one here gets the good window seat</p></div>
+                  </article>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/mochi.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-pink">realblackhu</b><time>3:17 PM</time></div><p>just pushed the new homepage preview live. how does it look?</p><div class="hcp-reactions"><span class="hcp-reaction">🔥 <strong>6</strong></span><span class="hcp-reaction">🐶 <strong>3</strong></span><span class="hcp-reaction">☺</span></div></div>
+                  </article>
+                  <div class="hcp-reply"><b>@realblackhu</b> just pushed the new homepage preview live. how does it look?<p>the status dots finally look right 👀</p></div>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/sable.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-purple">velvet</b><time>3:17 PM</time></div><p>can confirm, no more weird blobs on the avatars</p></div>
+                  </article>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/pixel.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-purple">juno</b><time>3:17 PM</time></div><p>my dog just took a croissant off the counter and walked away like nothing happened</p><div class="hcp-reactions"><span class="hcp-reaction mine">😂 <strong>5</strong></span><span class="hcp-reaction">🥐 <strong>2</strong></span><span class="hcp-reaction">☺</span></div></div>
+                  </article>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/clover.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-green">ember</b><time>3:17 PM</time></div><p><strong>absolute legend 😂</strong></p></div>
+                  </article>
+                  <article class="hcp-message">
+                    <img class="hcp-avatar" src="/assets/assets/home-chat-preview/mango.webp" alt="" />
+                    <div class="hcp-message-content"><div class="hcp-message-head"><b class="hcp-purple">ollie</b><time>3:17 PM</time></div><p>i need photographic evidence immediately</p></div>
+                  </article>
+                  <div class="hcp-typing"><i></i><i></i><i></i><span>dash is typing…</span></div>
+                </div>
+                <div class="hcp-composer"><span class="plus" aria-hidden="true"><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#plus"></use></svg></span><span class="placeholder">Message #general</span><span class="composer-tools" aria-hidden="true"><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#gift"></use></svg></span><span class="gif">GIF</span><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#sticker"></use></svg></span><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#smile"></use></svg></span><span><svg class="hcp-icon"><use href="/assets/assets/home-chat-preview/icons.svg#apps"></use></svg></span></span></div>
+              </section>
+              <aside class="hcp-members" aria-hidden="true">
+                <div class="hcp-member-group">
+                  <div class="hcp-member-heading">mods — 2</div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/juniper.webp" alt="" /></span><span class="hcp-member-name">snwyy</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/mochi.webp" alt="" /></span><span class="hcp-member-name">realblackhu</span></div>
+                </div>
+                <div class="hcp-member-group">
+                  <div class="hcp-member-heading">artists — 4</div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/clover.webp" alt="" /></span><span class="hcp-member-name green">ember</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/fig.webp" alt="" /></span><span class="hcp-member-name green">tansy</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/noodle.webp" alt="" /></span><span class="hcp-member-name green">pip</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/sable.webp" alt="" /></span><span class="hcp-member-name green">velvet</span></div>
+                </div>
+                <div class="hcp-member-group">
+                  <div class="hcp-member-heading">regulars — 5</div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/biscuit.webp" alt="" /></span><span class="hcp-member-name purple">marlow</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/mango.webp" alt="" /></span><span class="hcp-member-name purple">ollie</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/pebble.webp" alt="" /></span><span class="hcp-member-name purple">wren</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap online"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/pixel.webp" alt="" /></span><span class="hcp-member-name purple">juno</span></div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap idle"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/toast.webp" alt="" /></span><span class="hcp-member-name purple">dash</span></div>
+                </div>
+                <div class="hcp-member-group">
+                  <div class="hcp-member-heading">Online — 1</div>
+                  <div class="hcp-member-row"><span class="hcp-avatar-wrap dnd"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/yuzu.webp" alt="" /></span><span class="hcp-member-name">kit</span></div>
+                </div>
+                <div class="hcp-member-group">
+                  <div class="hcp-member-heading">Offline — 1</div>
+                  <div class="hcp-member-row"><img class="hcp-avatar" src="/assets/assets/home-chat-preview/fig.webp" alt="" /><span class="hcp-member-name muted">lark</span></div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+        <!-- END HOMEPAGE CHAT PREVIEW -->
+      </section>
+
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="wrap features">
+          <div class="features-head">
+            <p class="section-eyebrow" data-i18n="featuresKicker">What it <mark>does</mark></p>
+            <h2 class="section-title" id="features-title" data-i18n="featuresTitle">Everything that makes a place feel like yours.</h2>
+            <p class="section-subtitle" data-i18n="featuresSubtitle">From quick check-ins to hours-long calls, Dawgcord gives your community space to be itself.</p>
+          </div>
+          <ul class="feature-list">
+            <li><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.1 7.6L4 20l1-4.6A8.4 8.4 0 1 1 21 11.5Z"/><path d="M8 10h8M8 13h5"/></svg></div><h3 data-i18n="featureChatTitle">Conversations that flow</h3><p data-i18n="featureChatBody">Channels, DMs, replies, reactions and the little in-jokes that make a community yours.</p></li>
+            <li><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="13" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></div><h3 data-i18n="featureVoiceTitle">Drop in, tune out</h3><p data-i18n="featureVoiceBody">Hang out in voice and video without making a whole event out of saying hello.</p></li>
+            <li><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div><h3 data-i18n="featurePrivateTitle">Privacy in the details</h3><p data-i18n="featurePrivateBody">Direct messages are end-to-end encrypted, with controls that help you protect your conversations.</p></li>
+            <li><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 14.6 9l5.9.8-4.2 4.1 1 5.8L12 17l-5.3 2.7 1-5.8-4.2-4.1L9.4 9z"/><path d="m9.5 12 1.7 1.7 3.5-3.6"/></svg></div><h3 data-i18n="featureFreeTitle">Room for everyone</h3><p data-i18n="featureFreeBody">Make your space yours and enjoy the full experience without subscriptions or ads.</p></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="download" aria-labelledby="download-title">
+        <div class="wrap">
+          <div class="download-panel">
+            <h2 class="section-title" id="download-title" data-i18n="downloadTitle">Download __INSTANCE_NAME__.</h2>
+            <p class="section-subtitle" data-i18n="downloadSubtitle">Apps for your computer and your phone, or keep using it right in your browser. Same account everywhere.</p>
+            <div class="download-main">__DOWNLOAD_PRIMARY__</div>
+            <nav class="download-platforms" aria-label="Other platforms">__DOWNLOAD_PLATFORMS__</nav>
+            <p class="download-note"><span>__DOWNLOAD_NOTE__</span> <a href="/download/" data-i18n="allDownloads">All downloads and install guides</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq" aria-labelledby="faq-title">
+        <div class="wrap">
+          <div class="centered">
+            <h2 class="section-title" id="faq-title" data-i18n="faqTitle">Good <mark>questions</mark>.</h2>
+            <p class="section-subtitle" data-i18n="faqSubtitle">New here? Here's the quick version. You can always dig deeper in the docs.</p>
+          </div>
+          <div class="faq-list">__FAQ__</div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-card">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <a class="footer-brand-link" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+            <p data-i18n="footerBlurb">A little corner of the internet for your people, made for the conversations that make a day better.</p>
+            <div class="footer-cta">
+              <a class="fpill" href="/download/" data-i18n="navDownload">Download</a>
+            </div>
+            <!--
+            <div class="footer-language" data-language-picker>
+              <span class="footer-label" data-i18n="footerLanguage">Language</span>
+              <select class="language-select-native" aria-label="Website language" tabindex="-1" aria-hidden="true">
+                <option value="en">English</option><option value="hu">Magyar</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
+              </select>
+            </div>
+            -->
+            <div class="footer-social">
+              <div class="social-links" aria-label="Dawgcord social links">
+                <a href="https://x.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3L12 13.9 4.9 22H1.8l7.3-8.4L.8 2h6.5l4.4 7.4L18.9 2Zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20Z"/></svg><span>X</span></a>
+                <a href="https://instagram.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r=".8" fill="currentColor" stroke="none"/></svg><span>Instagram</span></a>
+                <a href="https://youtube.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on YouTube"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.6 15.6V8.4l6.2 3.6-6.2 3.6Z"/></svg><span>YouTube</span></a>
+                <a href="https://tiktok.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on TikTok"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.6 6.4a5.8 5.8 0 0 1-3.5-4.6h-4.2v13.5a3.1 3.1 0 1 1-3.1-3.1 3.3 3.3 0 0 1 1 .2V8.1a7.3 7.3 0 1 0 6.3 7.2V8.5a9.9 9.9 0 0 0 5.4 1.6V5.9c-.7.1-1.3.1-1.9.5Z"/></svg><span>TikTok</span></a>
+              </div>
+            </div>
+          </div>
+          <div class="footer-col">
+            <h3 data-i18n="footerExplore">Explore</h3>
+            <a href="/" data-i18n="navHome">Home</a>
+            <a href="#features" data-i18n="navFeatures">Features</a>
+            <a href="/download/" data-i18n="navDownload">Download</a>
+            <a href="/updates" data-i18n="navUpdates">Updates</a>
+            <a href="/status/" title="View live service status, uptime and incidents" data-i18n="navStatus">Status</a>
+          </div>
+          <div class="footer-col">
+            <h3 data-i18n="footerResources">Resources</h3>
+            <a href="https://docs.dawgcord.lol/" title="Open Dawgcord documentation" data-i18n="footerDocs">Documentation</a>
+            <a href="/developers" data-i18n="footerDevelopers">Developer Portal</a>
+            <a href="/help">Help Centre</a>
+            <a href="/licenses">Open source</a>
+            <a href="/careers">Careers</a>
+            <a href="mailto:support@dawgcord.lol" data-i18n="footerSupport">Contact support</a>
+          </div>
+          <div class="footer-col">
+            <h3 data-i18n="footerSafety">Safety</h3>
+            <a href="/guidelines" data-i18n="footerGuidelines">Community Guidelines</a>
+            <a href="/report" data-i18n="footerReport">Report a user</a>
+            <a href="/terms" data-i18n="footerTerms">Terms of Service</a>
+            <a href="/privacy" data-i18n="footerPrivacy">Privacy Policy</a>
+            <a href="/third-parties" data-i18n="footerThirdParties">Third-party services</a>
+          </div>
+        </div>
+        <div class="footer-wordmark" aria-hidden="true">__INSTANCE_NAME__</div>
+        <div class="footer-bottom">
+          <span>© <span id="year"></span> __INSTANCE_NAME__</span>
+          <span>Powered by <a class="powered-link" href="https://github.com/meowcorded/meowcord" target="_blank" rel="noopener noreferrer">Meowcord</a></span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Locale data remains available to the existing page translation script; only its footer control is commented out. -->
+    <select id="language-select" class="language-select-native" aria-label="Website language" tabindex="-1" aria-hidden="true" hidden>
+      <option value="en">English</option><option value="hu">Magyar</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="pt">Português</option>
+    </select>
+
+    <script>
+      (() => {
+        const dictionaries = {
+          en: {navDownload:"Download",downloadKicker:"Get the app",downloadTitle:"Download __INSTANCE_NAME__.",downloadSubtitle:"Apps for your computer and your phone, or keep using it right in your browser. Same account everywhere.",openBrowser:"Open in browser",allDownloads:"All downloads and install guides",otherPlatforms:"Other platforms",dl_windows:"Download for Windows",dl_macos:"Download for Mac",dl_linux:"Download for Linux",dl_android:"Download for Android",dl_ios:"Get it for iPhone & iPad",dl_web:"Open in your browser",skip:"Skip to content",navHome:"Home",navFeatures:"Features",navUpdates:"Updates",navStatus:"Status",createAccount:"Create account",signIn:"Log in",openApp:"Open App",heroEyebrow:"CHAT WITH YOUR PEOPLE",heroTitle:'A place to feel <span class="gradient-text">at home.</span>',heroLead:"Text, voice, video, and private conversations in one place. Free to use, right in your browser.",newsEmptyTitle:"The next chapter is coming soon",newsEmptyBody:"There aren't any public updates just yet. Check back soon for news from the team.",newsErrorTitle:"Updates couldn't load",newsErrorBody:"Please check back in a little while.",readArticle:"Read update",newsLabel:"DAWGCORD UPDATE",pointChat:"Text, voice & video",pointPrivacy:"Private DMs",pointFree:"Free to use",featuresKicker:"What it <mark>does</mark>",featuresTitle:"Everything that makes a place feel like yours.",featuresSubtitle:"From quick check-ins to hours-long calls, Dawgcord gives your community space to be itself.",featureChatTitle:"Conversations that flow",featureChatBody:"Channels, DMs, replies, reactions and the little in-jokes that make a community yours.",featureVoiceTitle:"Drop in, tune out",featureVoiceBody:"Hang out in voice and video without making a whole event out of saying hello.",featurePrivateTitle:"Privacy in the details",featurePrivateBody:"Direct messages are end-to-end encrypted, with controls that help you protect your conversations.",featureFreeTitle:"Room for everyone",featureFreeBody:"Make your space yours and enjoy the full experience without subscriptions or ads.",newsKicker:"Fresh from the team",newsTitle:"What's new around here?",newsSubtitle:"Product updates, improvements and little things worth knowing. Straight from our What's New feed.",allUpdates:"All updates",newsLoadingTitle:"Gathering the latest updates",newsLoadingBody:"The newest Dawgcord news will show up here.",newsEmptyTitle:"The next chapter is coming soon",newsEmptyBody:"There aren't any public updates just yet. Check back soon for news from the team.",newsErrorTitle:"Updates couldn't load",newsErrorBody:"Please check back in a little while.",readArticle:"Read update",faqKicker:"Good to know",faqTitle:"Good <mark>questions</mark>.",faqSubtitle:"New here? Here's the quick version. You can always dig deeper in the docs.",footerBlurb:"A little corner of the internet for your people, made for the conversations that make a day better.",footerExplore:"Explore",footerResources:"Resources",footerDevelopers:"Developer Portal",footerSupport:"Contact support",footerLegal:"Legal",footerSafety:"Safety",footerReport:"Report a user",footerTerms:"Terms of Service",footerPrivacy:"Privacy Policy",footerGuidelines:"Community Guidelines",footerThirdParties:"Third-party services",footerMade:"Made for your people.",newsLabel:"DAWGCORD UPDATE",contactSupport:"Contact support"},
+          hu: {navDownload:"Letöltés",downloadKicker:"Töltsd le az appot",downloadTitle:"Töltsd le: __INSTANCE_NAME__.",downloadSubtitle:"Appok a gépedre és a telefonodra, vagy használd továbbra is a böngésződben. Mindenhol ugyanaz a fiók.",openBrowser:"Megnyitás böngészőben",allDownloads:"Minden letöltés és telepítési útmutató",otherPlatforms:"Más platformok",dl_windows:"Letöltés Windowsra",dl_macos:"Letöltés Macre",dl_linux:"Letöltés Linuxra",dl_android:"Letöltés Androidra",dl_ios:"iPhone-ra és iPadre",dl_web:"Megnyitás a böngészőben",skip:"Ugrás a tartalomhoz",navFeatures:"Funkciók",navUpdates:"Hírek",navStatus:"Állapot",createAccount:"Fiók létrehozása",signIn:"Bejelentkezés",openApp:"Alkalmazás megnyitása",heroEyebrow:"BESZÉLGESS A TIEIDDEL",heroTitle:'Egy hely, ahol <span class="gradient-text">otthon vagy.</span>',heroLead:"Szöveg, hang, videó és privát beszélgetések egy helyen. Ingyen, közvetlenül a böngésződben.",pointChat:"Szöveg, hang és videó",pointPrivacy:"Privát üzenetek",pointFree:"Ingyen használható",featuresKicker:"Az együttlétre <mark>tervezve</mark>",featuresTitle:"Minden, amitől egy hely a sajátod lesz.",featuresSubtitle:"A gyors bejelentkezéstől a többórás hívásokig a Dawgcord teret ad a közösségednek.",featureChatTitle:"Gördülékeny beszélgetések",featureChatBody:"Csatornák, privát üzenetek, válaszok, reakciók és belsős poénok, amelyek a tiétekké teszik a közösséget.",featureVoiceTitle:"Csatlakozz, amikor jólesik",featureVoiceBody:"Beszélgess hangon vagy videón anélkül, hogy nagy ügyet kellene csinálni a köszönésből.",featurePrivateTitle:"Adatvédelem a részletekben",featurePrivateBody:"A privát üzenetek végpontok közötti titkosítást használnak, és eszközöket adnak a beszélgetéseid védelméhez.",featureFreeTitle:"Mindenkinek van hely",featureFreeBody:"Alakítsd a saját ízlésedre a teredet, előfizetés és reklámok nélkül.",newsKicker:"Friss hírek a csapattól",newsTitle:"Mi újság nálunk?",newsSubtitle:"Fejlesztések, újdonságok és apróságok, amelyeket érdemes ismerni — közvetlenül az Újdonságok feedből.",allUpdates:"Minden frissítés",newsLoadingTitle:"Legújabb hírek betöltése",newsLoadingBody:"A Dawgcord legfrissebb hírei itt jelennek meg.",newsEmptyTitle:"Hamarosan folytatjuk",newsEmptyBody:"Még nincs nyilvános frissítés. Nézz vissza később a csapat híreiért.",newsErrorTitle:"A frissítések nem tölthetők be",newsErrorBody:"Kérjük, próbáld újra később.",readArticle:"Frissítés megnyitása",faqKicker:"Jó tudni",faqTitle:"Jó <mark>kérdések</mark>.",faqSubtitle:"Új vagy itt? Itt a rövid változat. A dokumentációban részletesebben is olvashatsz.",footerBlurb:"Egy kis online hely a tieidnek, azokért a beszélgetésekért, amelyek jobbá teszik a napot.",footerExplore:"Felfedezés",footerResources:"Források",footerDevelopers:"Fejlesztői portál",footerSupport:"Ügyfélszolgálat",footerLegal:"Jogi tudnivalók",footerSafety:"Biztonság",footerReport:"Felhasználó jelentése",footerTerms:"Felhasználási feltételek",footerPrivacy:"Adatvédelmi irányelvek",footerGuidelines:"Közösségi irányelvek",footerThirdParties:"Harmadik fél szolgáltatások",footerMade:"A ti közösségeteknek készült.",newsLabel:"DAWGCORD-FRISSÍTÉS",contactSupport:"Ügyfélszolgálat"},
+          de: {navDownload:"Download",downloadKicker:"Hol dir die App",downloadTitle:"__INSTANCE_NAME__ herunterladen.",downloadSubtitle:"Apps für Computer und Handy, oder einfach weiter im Browser. Überall dasselbe Konto.",openBrowser:"Im Browser öffnen",allDownloads:"Alle Downloads und Anleitungen",otherPlatforms:"Andere Plattformen",dl_windows:"Für Windows herunterladen",dl_macos:"Für Mac herunterladen",dl_linux:"Für Linux herunterladen",dl_android:"Für Android herunterladen",dl_ios:"Für iPhone & iPad",dl_web:"Im Browser öffnen",navFeatures:"Funktionen",navStatus:"Status",createAccount:"Konto erstellen",signIn:"Anmelden",openApp:"App öffnen",heroEyebrow:"CHATTET MIT EUREN LEUTEN",heroTitle:'Ein Ort, an dem du dich <span class="gradient-text">zu Hause fühlst.</span>',heroLead:"Text, Sprache, Video und private Gespräche an einem Ort. Kostenlos und direkt im Browser.",pointChat:"Text, Sprache & Video",pointPrivacy:"Private Nachrichten",pointFree:"Kostenlos",featuresKicker:"Gemeinsam <mark>sein</mark>",featuresTitle:"Alles, was einen Ort zu deinem macht.",featuresSubtitle:"Von kurzen Updates bis zu stundenlangen Gesprächen — Dawgcord gibt deiner Community Raum.",featureChatTitle:"Gespräche im Fluss",featureChatBody:"Kanäle, DMs, Antworten und Reaktionen für eure Community.",featureVoiceTitle:"Einfach dazukommen",featureVoiceBody:"Triff dich per Sprache und Video, ohne lange planen zu müssen.",featurePrivateTitle:"Privatsphäre im Detail",featurePrivateBody:"Direktnachrichten sind Ende-zu-Ende-verschlüsselt.",featureFreeTitle:"Platz für alle",featureFreeBody:"Gestalte deinen Bereich ganz ohne Abos oder Werbung.",newsKicker:"Neu vom Team",newsTitle:"Was gibt's Neues?",newsSubtitle:"Updates, Verbesserungen und kleine Neuigkeiten aus unserem What's-New-Feed.",allUpdates:"Alle Updates",faqKicker:"Gut zu wissen",faqTitle:"Gute <mark>Fragen</mark>.",faqSubtitle:"Neu hier? Hier das Wichtigste. Mehr findest du in der Dokumentation.",footerExplore:"Entdecken",footerResources:"Ressourcen",footerDevelopers:"Entwicklerportal",footerDocs:"Dokumentation",footerSupport:"Support kontaktieren",footerLegal:"Rechtliches",footerSafety:"Sicherheit",footerReport:"Nutzer melden",footerTerms:"Nutzungsbedingungen",footerPrivacy:"Datenschutz",footerGuidelines:"Community-Richtlinien",footerThirdParties:"Drittanbieter",footerMade:"Für eure Leute gemacht."},
+          es: {navDownload:"Descargar",downloadKicker:"Consigue la app",downloadTitle:"Descarga __INSTANCE_NAME__.",downloadSubtitle:"Apps para tu ordenador y tu móvil, o sigue usándolo en el navegador. La misma cuenta en todas partes.",openBrowser:"Abrir en el navegador",allDownloads:"Todas las descargas y guías",otherPlatforms:"Otras plataformas",dl_windows:"Descargar para Windows",dl_macos:"Descargar para Mac",dl_linux:"Descargar para Linux",dl_android:"Descargar para Android",dl_ios:"Para iPhone y iPad",dl_web:"Abrir en el navegador",navFeatures:"Funciones",navStatus:"Estado",createAccount:"Crear cuenta",signIn:"Iniciar sesión",openApp:"Abrir la app",heroEyebrow:"CHATEA CON TU GENTE",heroTitle:'Un lugar donde <span class="gradient-text">sentirte en casa.</span>',heroLead:"Texto, voz, vídeo y conversaciones privadas en un solo lugar. Gratis y desde tu navegador.",pointChat:"Texto, voz y vídeo",pointPrivacy:"Mensajes privados",pointFree:"Gratis",featuresKicker:"Hecho para <mark>compartir</mark>",featuresTitle:"Todo lo que hace que un lugar sea tuyo.",featuresSubtitle:"Desde mensajes rápidos hasta llamadas largas, Dawgcord le da espacio a tu comunidad.",featureChatTitle:"Conversaciones que fluyen",featureChatBody:"Canales, mensajes directos, respuestas y reacciones para vuestra comunidad.",featureVoiceTitle:"Entra cuando quieras",featureVoiceBody:"Pasa el rato por voz y vídeo sin convertir un saludo en un evento.",featurePrivateTitle:"Privacidad en los detalles",featurePrivateBody:"Los mensajes directos están cifrados de extremo a extremo.",featureFreeTitle:"Un lugar para todos",featureFreeBody:"Personaliza tu espacio sin suscripciones ni anuncios.",newsKicker:"Novedades del equipo",newsTitle:"¿Qué hay de nuevo?",newsSubtitle:"Actualizaciones, mejoras y pequeñas noticias de nuestro feed de novedades.",allUpdates:"Todas las novedades",faqKicker:"Conviene saberlo",faqTitle:"Buenas <mark>preguntas</mark>.",faqSubtitle:"¿Eres nuevo? Aquí tienes lo esencial. Consulta la documentación para más detalles.",footerExplore:"Explorar",footerResources:"Recursos",footerDevelopers:"Portal para desarrolladores",footerDocs:"Documentación",footerSupport:"Contactar soporte",footerLegal:"Legal",footerSafety:"Seguridad",footerReport:"Denunciar a un usuario",footerTerms:"Términos del servicio",footerPrivacy:"Privacidad",footerGuidelines:"Normas de la comunidad",footerThirdParties:"Servicios de terceros",footerMade:"Hecho para vuestra gente."},
+          fr: {navDownload:"Télécharger",downloadKicker:"Obtenir l’application",downloadTitle:"Téléchargez __INSTANCE_NAME__.",downloadSubtitle:"Des applications pour votre ordinateur et votre téléphone, ou continuez dans votre navigateur. Le même compte partout.",openBrowser:"Ouvrir dans le navigateur",allDownloads:"Tous les téléchargements et guides",otherPlatforms:"Autres plateformes",dl_windows:"Télécharger pour Windows",dl_macos:"Télécharger pour Mac",dl_linux:"Télécharger pour Linux",dl_android:"Télécharger pour Android",dl_ios:"Pour iPhone et iPad",dl_web:"Ouvrir dans le navigateur",navFeatures:"Fonctionnalités",navStatus:"État du service",createAccount:"Créer un compte",signIn:"Se connecter",openApp:"Ouvrir l’application",heroEyebrow:"DISCUTEZ AVEC VOS PROCHES",heroTitle:'Un endroit où se sentir <span class="gradient-text">chez soi.</span>',heroLead:"Messages, voix, vidéo et conversations privées au même endroit. Gratuit, directement dans votre navigateur.",pointChat:"Texte, voix et vidéo",pointPrivacy:"Messages privés",pointFree:"Gratuit",featuresKicker:"Fait pour être <mark>ensemble</mark>",featuresTitle:"Tout ce qui fait qu’un endroit vous ressemble.",featuresSubtitle:"Des petits messages aux appels qui durent des heures, Dawgcord laisse votre communauté vivre.",featureChatTitle:"Des conversations naturelles",featureChatBody:"Salons, messages privés, réponses et réactions pour votre communauté.",featureVoiceTitle:"Rejoignez quand vous voulez",featureVoiceBody:"Retrouvez-vous en voix et en vidéo sans organiser tout un événement.",featurePrivateTitle:"La confidentialité au quotidien",featurePrivateBody:"Les messages directs sont chiffrés de bout en bout.",featureFreeTitle:"De la place pour chacun",featureFreeBody:"Personnalisez votre espace sans abonnement ni publicité.",newsKicker:"Les dernières nouvelles",newsTitle:"Quoi de neuf ici ?",newsSubtitle:"Nouveautés, améliorations et petites infos issues de notre fil d’actualités.",allUpdates:"Toutes les nouveautés",faqKicker:"Bon à savoir",faqTitle:"Bonnes <mark>questions</mark>.",faqSubtitle:"Nouveau ici ? Voici l’essentiel. La documentation va plus loin.",footerExplore:"Découvrir",footerResources:"Ressources",footerDevelopers:"Portail développeur",footerDocs:"Documentation",footerSupport:"Contacter le support",footerLegal:"Informations légales",footerSafety:"Sécurité",footerReport:"Signaler un utilisateur",footerTerms:"Conditions d’utilisation",footerPrivacy:"Confidentialité",footerGuidelines:"Règles de la communauté",footerThirdParties:"Services tiers",footerMade:"Pensé pour vos proches."},
+          pt: {navDownload:"Baixar",downloadKicker:"Baixe o app",downloadTitle:"Baixe o __INSTANCE_NAME__.",downloadSubtitle:"Apps para o computador e o celular, ou continue usando no navegador. A mesma conta em todo lugar.",openBrowser:"Abrir no navegador",allDownloads:"Todos os downloads e guias",otherPlatforms:"Outras plataformas",dl_windows:"Baixar para Windows",dl_macos:"Baixar para Mac",dl_linux:"Baixar para Linux",dl_android:"Baixar para Android",dl_ios:"Para iPhone e iPad",dl_web:"Abrir no navegador",navFeatures:"Recursos",navStatus:"Status",createAccount:"Criar conta",signIn:"Entrar",openApp:"Abrir app",heroEyebrow:"CONVERSE COM SUA GENTE",heroTitle:'Um lugar para se sentir <span class="gradient-text">em casa.</span>',heroLead:"Texto, voz, vídeo e conversas privadas em um só lugar. Grátis, direto no navegador.",pointChat:"Texto, voz e vídeo",pointPrivacy:"Mensagens privadas",pointFree:"Gratuito",featuresKicker:"Feito para <mark>estarem juntos</mark>",featuresTitle:"Tudo que faz um lugar parecer seu.",featuresSubtitle:"De mensagens rápidas a chamadas longas, o Dawgcord dá espaço para sua comunidade ser ela mesma.",featureChatTitle:"Conversas que fluem",featureChatBody:"Canais, mensagens diretas, respostas e reações para sua comunidade.",featureVoiceTitle:"Chegue quando quiser",featureVoiceBody:"Converse por voz e vídeo sem transformar um oi em um evento.",featurePrivateTitle:"Privacidade nos detalhes",featurePrivateBody:"Mensagens diretas têm criptografia de ponta a ponta.",featureFreeTitle:"Espaço para todos",featureFreeBody:"Personalize seu espaço sem assinaturas ou anúncios.",newsKicker:"Novidades da equipe",newsTitle:"O que há de novo?",newsSubtitle:"Atualizações, melhorias e pequenos detalhes do nosso feed de novidades.",allUpdates:"Todas as novidades",faqKicker:"Bom saber",faqTitle:"Boas <mark>perguntas</mark>.",faqSubtitle:"Chegou agora? Aqui vai o resumo. Consulte a documentação para saber mais.",footerExplore:"Explorar",footerResources:"Recursos",footerDevelopers:"Portal do desenvolvedor",footerDocs:"Documentação",footerSupport:"Falar com o suporte",footerLegal:"Legal",footerSafety:"Segurança",footerReport:"Denunciar um usuário",footerTerms:"Termos de serviço",footerPrivacy:"Privacidade",footerGuidelines:"Diretrizes da comunidade",footerThirdParties:"Serviços de terceiros",footerMade:"Feito para sua gente."}
+        };
+        const extra = {
+          en: {footerDocs:"Documentation",footerLanguage:"Language",panelTitle:"Free, private, and wherever you are.",panelBody:"One account in your browser, on your computer and on your phone. No paid tiers, no ads.",panelButton:"See service status",statStatus:"Service status",statStatusDetail:"Straight from the status page",statApps:"Apps",statPrice:"Price",statPriceValue:"Free",statPriceDetail:"No subscriptions or ads",status_none:"All systems working",status_minor:"Some things are slow",status_major:"Partial outage",status_critical:"Major outage",status_maintenance:"Under maintenance",status_unknown:"Check the status page",getApps:"Get the apps",getAppsNote:"For your computer and your phone",},
+          hu: {footerDocs:"Dokumentáció",footerLanguage:"Nyelv",navHome:"Főoldal",panelTitle:"Ingyenes, privát, és ott van, ahol te.",panelBody:"Egy fiók a böngésződben, a gépeden és a telefonodon. Nincs fizetős csomag, nincs reklám.",panelButton:"Szolgáltatás állapota",statStatus:"Szolgáltatás állapota",statStatusDetail:"Egyenesen az állapotoldalról",statApps:"Appok",statPrice:"Ár",statPriceValue:"Ingyenes",statPriceDetail:"Nincs előfizetés, nincs reklám",status_none:"Minden működik",status_minor:"Néhány dolog lassú",status_major:"Részleges leállás",status_critical:"Komoly leállás",status_maintenance:"Karbantartás",status_unknown:"Nézd meg az állapotoldalt",getApps:"Appok letöltése",getAppsNote:"A gépedre és a telefonodra",},
+          de: {footerLanguage:"Sprache",navHome:"Start",navUpdates:"Neuigkeiten",panelTitle:"Kostenlos, privat und überall dabei.",panelBody:"Ein Konto im Browser, auf dem Computer und auf dem Handy. Keine Bezahlstufen, keine Werbung.",panelButton:"Dienststatus ansehen",statStatus:"Dienststatus",statStatusDetail:"Direkt von der Statusseite",statApps:"Apps",statPrice:"Preis",statPriceValue:"Kostenlos",statPriceDetail:"Keine Abos, keine Werbung",status_none:"Alles läuft",status_minor:"Einiges ist langsam",status_major:"Teilweiser Ausfall",status_critical:"Großer Ausfall",status_maintenance:"Wartungsarbeiten",status_unknown:"Statusseite ansehen",getApps:"Apps holen",getAppsNote:"Für Computer und Handy",},
+          es: {footerLanguage:"Idioma",navHome:"Inicio",navUpdates:"Novedades",panelTitle:"Gratis, privado y donde estés.",panelBody:"Una cuenta en tu navegador, tu ordenador y tu móvil. Sin planes de pago ni anuncios.",panelButton:"Ver estado del servicio",statStatus:"Estado del servicio",statStatusDetail:"Directo de la página de estado",statApps:"Apps",statPrice:"Precio",statPriceValue:"Gratis",statPriceDetail:"Sin suscripciones ni anuncios",status_none:"Todo funciona",status_minor:"Algunas cosas van lentas",status_major:"Caída parcial",status_critical:"Caída grave",status_maintenance:"En mantenimiento",status_unknown:"Consulta la página de estado",getApps:"Consigue las apps",getAppsNote:"Para tu ordenador y tu móvil",},
+          fr: {footerLanguage:"Langue",navHome:"Accueil",navUpdates:"Nouveautés",panelTitle:"Gratuit, privé et partout avec vous.",panelBody:"Un seul compte dans votre navigateur, sur votre ordinateur et sur votre téléphone. Sans offre payante ni publicité.",panelButton:"Voir l’état du service",statStatus:"État du service",statStatusDetail:"Directement depuis la page d’état",statApps:"Applications",statPrice:"Prix",statPriceValue:"Gratuit",statPriceDetail:"Sans abonnement ni publicité",status_none:"Tout fonctionne",status_minor:"Certaines choses sont lentes",status_major:"Panne partielle",status_critical:"Panne majeure",status_maintenance:"Maintenance en cours",status_unknown:"Voir la page d’état",getApps:"Obtenir les applications",getAppsNote:"Pour votre ordinateur et votre téléphone",},
+          pt: {footerLanguage:"Idioma",navHome:"Início",navUpdates:"Novidades",panelTitle:"Grátis, privado e onde você estiver.",panelBody:"Uma conta no navegador, no computador e no celular. Sem planos pagos, sem anúncios.",panelButton:"Ver status do serviço",statStatus:"Status do serviço",statStatusDetail:"Direto da página de status",statApps:"Apps",statPrice:"Preço",statPriceValue:"Grátis",statPriceDetail:"Sem assinaturas nem anúncios",status_none:"Tudo funcionando",status_minor:"Algumas coisas estão lentas",status_major:"Interrupção parcial",status_critical:"Grande interrupção",status_maintenance:"Em manutenção",status_unknown:"Veja a página de status",getApps:"Baixe os apps",getAppsNote:"Para o computador e o celular",}
+        };
+        for (const [lang, added] of Object.entries(extra)) dictionaries[lang] = Object.assign({}, dictionaries[lang], added);
+        const select = document.getElementById("language-select");
+        const words = () => dictionaries[select.value] || dictionaries.en;
+        const word = (key) => words()[key] || dictionaries.en[key] || "";
+        const applyLanguage = (lang) => {
+          const dictionary = dictionaries[lang] || dictionaries.en;
+          document.documentElement.lang = lang;
+          document.querySelectorAll("[data-i18n]").forEach((node) => {
+            const key = node.dataset.i18n;
+            const translated = dictionary[key] || dictionaries.en[key];
+            if (translated) node.innerHTML = translated;
+          });
+          try { localStorage.setItem("dawgcord-site-language", lang); } catch {}
+        };
+        try { const saved = localStorage.getItem("dawgcord-site-language"); if (saved && dictionaries[saved]) select.value = saved; } catch {}
+        select.addEventListener("change", () => { applyLanguage(select.value); refreshAuthActions(authLoggedIn); });
+        applyLanguage(select.value || "en");
+
+        const isStoredToken = () => {
+          try {
+            const raw = localStorage.getItem("token");
+            if (!raw) return null;
+            try {
+              const parsed = JSON.parse(raw);
+              const token = typeof parsed === "string" ? parsed : parsed && typeof parsed.token === "string" ? parsed.token : null;
+              if (token && token.length > 10) return token;
+            } catch {}
+            return raw.length > 10 ? raw : null;
+          } catch { return null; }
+        };
+        const arrow = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M10 4l6 6-6 6"/></svg>';
+        const actionMarkup = (loggedIn, big) => {
+          const size = big ? " button-big" : "";
+          const account = loggedIn
+            ? `<a class="button button-primary${size}" href="/app" data-open-app data-auth-link aria-label="Open Dawgcord app">${word("openApp")}${arrow}</a>`
+            : `<a class="button button-secondary${size}" href="/login" data-sign-in data-auth-link>${word("signIn")}</a>`;
+          const download = loggedIn ? "" : `<a class="button button-primary${size}" href="/download/" data-header-download>${word("navDownload")}</a>`;
+          return `${account}${download}`;
+        };
+        let authLoggedIn = false;
+        const refreshAuthActions = (loggedIn) => {
+          authLoggedIn = Boolean(loggedIn);
+          document.body.classList.toggle("is-authenticated", authLoggedIn);
+          document.querySelectorAll("[data-auth-actions]").forEach((group) => {
+            const big = group.dataset.size === "big";
+            if (big && authLoggedIn) {
+              group.innerHTML = "";
+              group.hidden = true;
+              return;
+            }
+            group.hidden = false;
+            group.innerHTML = actionMarkup(authLoggedIn, big);
+          });
+        };
+        const token = isStoredToken();
+        refreshAuthActions(false);
+        if (token) {
+          fetch("/api/v9/users/@me", { headers: { authorization: token }, credentials: "same-origin" })
+            .then((response) => { if (!response.ok) throw new Error("not signed in"); return response.json(); })
+            .then((user) => { if (user && user.id) refreshAuthActions(true); })
+            .catch(() => refreshAuthActions(false));
+        }
+
+        document.getElementById("year").textContent = new Date().getFullYear();
+        const detectClientPlatform = () => {
+          const ua = navigator.userAgent || "";
+          const platform = navigator.userAgentData?.platform || navigator.platform || "";
+          if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+          if (/android/i.test(ua)) return "android";
+          if (/cros/i.test(ua)) return "web";
+          if (/windows/i.test(ua) || /^win/i.test(platform)) return "windows";
+          if (/macintosh|mac os x/i.test(ua) || /^mac/i.test(platform)) return "macos";
+          if (/linux|x11/i.test(ua) || /linux/i.test(platform)) return "linux";
+          return "web";
+        };
+        const detectedPlatform = detectClientPlatform();
+        const primaryDownload = document.querySelector("[data-download-primary]");
+        const platformLink = detectedPlatform === "web" ? null : document.querySelector(`.download-platforms [data-platform="${detectedPlatform}"]`);
+        if (primaryDownload) {
+          if (platformLink) {
+            primaryDownload.setAttribute("href", platformLink.getAttribute("href") || "/app");
+            if (platformLink.hasAttribute("download")) primaryDownload.setAttribute("download", "");
+            else primaryDownload.removeAttribute("download");
+            const label = primaryDownload.querySelector("[data-i18n]");
+            if (label) {
+              label.dataset.i18n = `dl_${detectedPlatform}`;
+              label.innerHTML = word(`dl_${detectedPlatform}`);
+            }
+            const icon = primaryDownload.querySelector("svg");
+            const platformIcon = platformLink.querySelector("svg");
+            if (icon && platformIcon) icon.replaceWith(platformIcon.cloneNode(true));
+            if (detectedPlatform === "ios") primaryDownload.querySelector(".get-note")?.remove();
+            const note = document.querySelector("[data-download-note]");
+            if (note && platformLink?.dataset.note) note.textContent = platformLink.dataset.note;
+          } else if (detectedPlatform === "web") {
+            primaryDownload.setAttribute("href", "/app");
+            primaryDownload.removeAttribute("download");
+            const label = primaryDownload.querySelector("[data-i18n]");
+            if (label) {
+              label.dataset.i18n = "dl_web";
+              label.innerHTML = word("dl_web");
+            }
+            const browserIcon = [...document.querySelectorAll(".platform-pills span")].find((node) => node.title === "Browser")?.querySelector("svg");
+            const icon = primaryDownload.querySelector("svg");
+            if (icon && browserIcon) icon.replaceWith(browserIcon.cloneNode(true));
+            const note = document.querySelector("[data-download-note]");
+            if (note) note.textContent = "No download needed. Open Dawgcord in your browser.";
+          }
+          document.querySelectorAll(".download-platforms [data-current]").forEach((a) => a.removeAttribute("data-current"));
+          if (platformLink) platformLink.setAttribute("data-current", "");
+        }
+
+        // Reveal the next sections as they enter view; reduced-motion users see them immediately.
+        if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const revealTargets = document.querySelectorAll([
+            "main .section-title", "main .features-head",
+            "main .features li",
+            "main .download-panel", "main .faq-list > *"
+          ].join(","));
+          revealTargets.forEach((node, index) => {
+            node.dataset.scrollReveal = "";
+            node.style.setProperty("--reveal-order", String(index % 3));
+          });
+          const revealObserver = new IntersectionObserver((entries, observer) => {
+            entries.forEach((entry) => {
+              if (!entry.isIntersecting) return;
+              entry.target.classList.add("is-visible");
+              observer.unobserve(entry.target);
+            });
+          }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+          revealTargets.forEach((node) => revealObserver.observe(node));
+        }
+      })();
+    </script>
+    <script src="/assets/language-dropdown.js"></script>
+    <script src="/assets/footer-wordmark.js?v=20261101-w1" defer></script>
+</body>
+</html>

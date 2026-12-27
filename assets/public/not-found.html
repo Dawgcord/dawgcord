@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#4a8bef" />
+    <meta name="description" content="That page doesn’t exist. Head back home or browse the docs." />
+    <title>Page not found · __INSTANCE_NAME__</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      @font-face {
+        font-family: "gg sans";
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url(/assets/b272b33815319bae.woff2) format("woff2");
+      }
+      @font-face {
+        font-family: "gg sans";
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url(/assets/189422196a4f8b53.woff2) format("woff2");
+      }
+      @font-face {
+        font-family: "gg sans";
+        font-style: normal;
+        font-weight: 800;
+        font-display: swap;
+        src: url(/assets/b2fdbe507d6ce9ef.woff2) format("woff2");
+      }
+      :root {
+        color-scheme: dark;
+        --sky: var(--fx-sky-3, #4a8bef);
+        --sky-top: var(--fx-sky, #4a8bef);
+        --on-sky: var(--fx-on-sky, #10243b);
+        --on-sky-2: var(--fx-on-sky-2, #1d3a5a);
+        --sticker: var(--fx-hi, #a6dcff);
+        --sticker-ink: var(--fx-hi-ink, #10243b);
+        --page: var(--fx-page, #101112);
+        --panel: var(--fx-panel, #17191d);
+        --text: var(--fx-ink, #f4f4f5);
+        --muted: var(--fx-muted, #a1a1aa);
+        --line: var(--fx-line, rgba(245, 245, 245, 0.1));
+        --accent: var(--fx-accent, #2463d9);
+        --accent-shade: var(--fx-accent-shade, #163f8a);
+        --spring: cubic-bezier(0.3, 1.5, 0.55, 1);
+        font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-season]),
+        :root[data-season="none"] {
+          color-scheme: light;
+          --page: #edf3fb;
+          --panel: #ffffff;
+          --text: #1f2a4d;
+          --muted: #5d6482;
+          --line: #d6e2f2;
+        }
+      }
+      html,
+      body,
+      body * {
+        scrollbar-width: none;
+      }
+      html::-webkit-scrollbar,
+      body *::-webkit-scrollbar {
+        display: none;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--page);
+        color: var(--text);
+        font-size: 16px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+      .sky {
+        position: relative;
+        padding: 18px clamp(16px, 4vw, 40px) clamp(64px, 10vw, 110px);
+        background:
+          radial-gradient(50% 70% at 85% 0%, rgba(255, 255, 255, 0.22), transparent 70%),
+          linear-gradient(180deg, var(--sky-top), var(--sky));
+        color: var(--on-sky);
+        isolation: isolate;
+      }
+      .sky::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: -17px;
+        left: 0;
+        height: 18px;
+        background: radial-gradient(circle at 18px 0, var(--sky) 17.5px, transparent 18px) 0 0 / 36px 18px repeat-x;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: inherit;
+        font-size: 17px;
+        font-weight: 800;
+        text-decoration: none;
+        transition: transform 0.45s var(--spring);
+      }
+      .brand:hover {
+        transform: rotate(-3deg) scale(1.04);
+      }
+      .brand .brand-icon,
+      .brand img,
+      .brand svg {
+        width: 38px;
+        height: 38px;
+        border-radius: 13px;
+        object-fit: cover;
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+      }
+      .brand-seasonal-decoration {
+        display: none;
+      }
+      .top-link {
+        display: inline-flex;
+        align-items: center;
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.26);
+        color: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        text-decoration: none;
+        transition: background 0.15s, border-radius 0.45s var(--spring);
+      }
+      .top-link:hover {
+        background: rgba(255, 255, 255, 0.4);
+        border-radius: 12px;
+      }
+      .hero {
+        max-width: 760px;
+        margin: clamp(36px, 7vw, 72px) auto 0;
+        text-align: center;
+      }
+      .code {
+        display: inline-block;
+        margin: 0;
+        padding: 0 0.16em;
+        border-radius: 0.2em;
+        background: var(--sticker);
+        color: var(--sticker-ink);
+        box-shadow: 0 0 0 0.05em #fff, 0 0.07em 0 0.05em rgba(16, 36, 59, 0.25);
+        font-size: clamp(88px, 20vw, 168px);
+        font-weight: 800;
+        letter-spacing: -0.06em;
+        line-height: 1;
+        transform: rotate(-3deg);
+        animation: slap 0.7s var(--spring) both;
+      }
+      h1 {
+        margin: clamp(26px, 4vw, 40px) 0 10px;
+        font-size: clamp(30px, 5.4vw, 52px);
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        line-height: 1.04;
+        text-wrap: balance;
+      }
+      .lead {
+        max-width: 520px;
+        margin: 0 auto;
+        color: var(--on-sky-2);
+        font-size: clamp(16px, 2vw, 18px);
+        text-wrap: pretty;
+      }
+      .path {
+        display: inline-block;
+        max-width: 100%;
+        margin-top: 14px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.24);
+        color: var(--on-sky);
+        font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 30px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 52px;
+        padding: 0 26px;
+        border: 0;
+        border-radius: 26px;
+        font: inherit;
+        font-size: 16px;
+        font-weight: 750;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background 0.15s, transform 0.25s var(--spring), border-radius 0.45s var(--spring), box-shadow 0.2s;
+      }
+      .pill svg {
+        width: 20px;
+        height: 20px;
+        fill: currentColor;
+      }
+      .pill.primary {
+        background: var(--accent);
+        color: #fff;
+        box-shadow: 0 5px 0 var(--accent-shade);
+      }
+      .pill.primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 0 var(--accent-shade);
+      }
+      .pill.primary:active {
+        border-radius: 18px;
+        transform: translateY(4px);
+        box-shadow: 0 1px 0 var(--accent-shade);
+      }
+      .pill.soft {
+        background: rgba(255, 255, 255, 0.3);
+        color: var(--on-sky);
+      }
+      .pill.soft:hover {
+        background: rgba(255, 255, 255, 0.44);
+        border-radius: 16px;
+      }
+      .pill:focus-visible,
+      .top-link:focus-visible,
+      .links a:focus-visible {
+        outline: 3px solid #fff;
+        outline-offset: 3px;
+      }
+      main {
+        flex: 1;
+        width: min(760px, calc(100% - 32px));
+        margin: clamp(48px, 7vw, 72px) auto 32px;
+      }
+      .links-title {
+        margin: 0 0 14px 4px;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .links {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 10px;
+      }
+      .links a {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 16px 18px;
+        border-radius: 20px;
+        background: var(--panel);
+        box-shadow: inset 0 0 0 1px var(--line);
+        color: var(--text);
+        text-decoration: none;
+        transition: transform 0.35s var(--spring), border-radius 0.45s var(--spring), box-shadow 0.2s;
+      }
+      .links a:hover {
+        border-radius: 26px;
+        transform: translateY(-3px);
+        box-shadow: inset 0 0 0 1px var(--accent), 0 18px 36px -24px rgba(0, 0, 0, 0.5);
+      }
+      .links strong {
+        font-size: 15px;
+      }
+      .links span {
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      footer {
+        padding: 0 16px 28px;
+        color: var(--muted);
+        font-size: 13px;
+        text-align: center;
+      }
+      @keyframes slap {
+        from {
+          opacity: 0;
+          transform: rotate(-12deg) scale(1.5);
+        }
+      }
+      @media (max-width: 520px) {
+        .top-link {
+          height: 36px;
+          padding: 0 14px;
+          font-size: 14px;
+        }
+        .actions .pill {
+          flex: 1 1 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .code {
+          animation: none;
+        }
+        .pill,
+        .links a,
+        .brand,
+        .top-link {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="sky">
+      <div class="top">
+        <a class="brand" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+        <a class="top-link" href="/app">Open app</a>
+      </div>
+      <div class="hero">
+        <p class="code" aria-hidden="true">404</p>
+        <h1>This page wandered off.</h1>
+        <p class="lead">We couldn't find the page you were looking for. It may have moved, been deleted, or the link has a typo.</p>
+        <code class="path" id="missing-path" hidden></code>
+        <div class="actions">
+          <a class="pill primary" href="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z" /></svg>
+            Back to __INSTANCE_NAME__
+          </a>
+          <button class="pill soft" type="button" id="go-back" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20v-2Z" /></svg>
+            Go back
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <h2 class="links-title">Or try one of these</h2>
+      <nav class="links" aria-label="Popular pages">
+        <a href="/"><strong>Homepage</strong><span>Start from the front page</span></a>
+        <a href="/app"><strong>Open the app</strong><span>Jump back into your chats</span></a>
+        <a href="/docs"><strong>Docs</strong><span>Guides and how-tos</span></a>
+        <a href="/status"><strong>Status</strong><span>Check if something is down</span></a>
+      </nav>
+    </main>
+
+    <footer>Error 404 · __INSTANCE_NAME__</footer>
+
+    <script>
+      (() => {
+        const path = document.getElementById("missing-path");
+        if (location.pathname && location.pathname !== "/") {
+          let shown = location.pathname;
+          try {
+            shown = decodeURI(shown);
+          } catch {}
+          path.textContent = shown.slice(0, 120);
+          path.hidden = false;
+        }
+        const back = document.getElementById("go-back");
+        const cameFromHere = document.referrer && new URL(document.referrer).origin === location.origin;
+        if (history.length > 1 && cameFromHere) {
+          back.hidden = false;
+          back.addEventListener("click", () => history.back());
+        }
+      })();
+    </script>
+  </body>
+</html>

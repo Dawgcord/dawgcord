@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whiteboard</title>
+    <link rel="stylesheet" href="_shared/base.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="canvas" aria-label="Shared whiteboard"></canvas>
+    <div class="cursors" id="cursors" aria-hidden="true"></div>
+    <div class="selection-ui" id="selection-ui"></div>
+    <header class="people" id="people" aria-label="People on the board"></header>
+    <div class="board-bar" id="board-bar"></div>
+    <div class="share-bar" id="share-bar"></div>
+    <nav class="tools" id="tools" aria-label="Tools"></nav>
+    <div class="style-bar" id="style-bar"></div>
+    <div class="zoom-bar" id="zoom-bar"></div>
+    <div class="panel hidden" id="panel"></div>
+    <div class="notice" id="notice" role="status" hidden></div>
+    <script src="_shared/room.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+Hey {userUsername},
+
+You asked to transfer ownership of {guildName} on {instanceName}.
+Enter this code to confirm the transfer:
+
+{code}
+
+The code works for 10 minutes. If you didn't ask for this, change your password.

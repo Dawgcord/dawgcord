@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#5865f2" />
+    <title>__INSTANCE_NAME__ Admin</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/admin/admin.css?v=20261115-nav" />
+    <link rel="stylesheet" href="/admin/admin-material.css?v=20261115-nav" />
+    <script>
+      (() => {
+        let saved = "system";
+        try {
+          saved = localStorage.getItem("admin-scheme") || "system";
+        } catch {}
+        const dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.adminScheme = dark ? "dark" : "light";
+        document.documentElement.dataset.adminSchemeChoice = saved;
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#view">Skip to content</a>
+    <div id="login" class="login" hidden>
+      <form class="card login-card" id="login-form" autocomplete="on">
+        <div class="brand login-brand">
+          __INSTANCE_ICON__
+          <div>
+            <strong>__INSTANCE_NAME__</strong>
+            <span class="muted">Admin</span>
+          </div>
+        </div>
+        <h1>Sign in</h1>
+        <p class="muted">Use an account that has admin rights on this instance.</p>
+        <label
+          >Email<input
+            name="login"
+            type="email"
+            autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+        /></label>
+        <label
+          >Password<input name="password" type="password" autocomplete="current-password" required
+        /></label>
+        <label id="mfa-field" hidden
+          >Two-factor code<input name="code" inputmode="numeric" autocomplete="one-time-code"
+        /></label>
+        <div id="login-cap"></div>
+        <p class="form-error" id="login-error" hidden></p>
+        <button class="btn primary" type="submit">Sign in</button>
+      </form>
+    </div>
+
+    <div id="app" class="app" hidden>
+      <header class="mobile-bar">
+        <button class="btn ghost icon-btn" id="nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z" /></svg>
+        </button>
+        <div class="brand mobile-brand">
+          __INSTANCE_ICON__
+          <div>
+            <strong>__INSTANCE_NAME__</strong>
+            <span class="muted">Admin</span>
+          </div>
+        </div>
+      </header>
+      <div class="nav-scrim" data-nav-close></div>
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          __INSTANCE_ICON__
+          <div>
+            <strong id="brand-name">__INSTANCE_NAME__</strong>
+            <span class="muted">Admin</span>
+          </div>
+        </div>
+        <label class="nav-search"
+          >Find a section<input
+            id="nav-search"
+            type="search"
+            placeholder="Search dashboard…"
+            aria-controls="nav"
+          /><span class="hint">⌘ / Ctrl K</span></label
+        >
+        <nav id="nav" aria-label="Admin sections">
+          <div class="nav-group" data-group="home">
+            <button type="button" class="nav-label" aria-expanded="true">Home</button>
+            <a href="#/overview" data-tab="overview" data-keywords="dashboard stats home">Overview</a>
+            <a href="#/safety" data-tab="safety" data-access="reports" data-keywords="moderation trust queue summary">Safety overview</a>
+          </div>
+          <div class="nav-group" data-group="moderation">
+            <button type="button" class="nav-label" aria-expanded="true">Moderation</button>
+            <a href="#/reports" data-tab="reports" data-access="reports" data-keywords="flags abuse queue">Reports</a>
+            <a href="#/ai-moderation" data-tab="ai-moderation" data-access="reports" data-keywords="groq ai scan model">AI moderation</a>
+            <a href="#/automod" data-tab="automod" data-access="reports" data-keywords="appeals rules filters">Automod & appeals</a>
+            <a href="#/users/ips" data-tab="users" data-sub="ips" data-icon="ips" data-access="users" data-keywords="ip ban address">IP addresses & bans</a>
+          </div>
+          <div class="nav-group" data-group="people">
+            <button type="button" class="nav-label" aria-expanded="true">People & servers</button>
+            <a href="#/users" data-tab="users" data-access="users" data-keywords="accounts profiles members">Users & profiles</a>
+            <a href="#/guilds" data-tab="guilds" data-access="guilds" data-keywords="guilds communities">Servers</a>
+            <a href="#/invites" data-tab="invites" data-access="users" data-keywords="registration signup codes">Instance invites</a>
+            <a href="#/official" data-tab="official" data-access="operator" data-keywords="support dm inbox messages">Official inbox</a>
+          </div>
+          <div class="nav-group" data-group="communication">
+            <button type="button" class="nav-label" aria-expanded="true">Communication</button>
+            <a href="#/announcements" data-tab="announcements" data-access="settings" data-keywords="banner notice broadcast">Announcements</a>
+            <a href="#/whats-new" data-tab="whats-new" data-access="operator" data-keywords="changelog updates release notes">What's New</a>
+          </div>
+          <div class="nav-group" data-group="content">
+            <button type="button" class="nav-label" aria-expanded="true">Content & collectibles</button>
+            <a href="#/badges" data-tab="badges" data-access="settings" data-keywords="profile badge void">Profile badges</a>
+            <a href="#/store" data-tab="store" data-access="settings" data-keywords="shop decorations effects frames nameplates">Shop & collectibles</a>
+            <a href="#/stickers" data-tab="stickers" data-access="settings" data-keywords="sticker packs">Sticker packs</a>
+            <a href="#/games" data-tab="games" data-access="settings" data-keywords="detectable activities">Games</a>
+            <a href="#/connections" data-tab="connections" data-access="operator" data-keywords="oauth linked accounts integrations">Connections</a>
+          </div>
+          <div class="nav-group" data-group="platform">
+            <button type="button" class="nav-label" aria-expanded="true">Platform</button>
+            <a href="#/settings" data-tab="settings" data-access="settings" data-keywords="config instance limits registration">Site settings</a>
+            <a href="#/experiments" data-tab="experiments" data-access="settings" data-keywords="feature flags rollout">Experiments</a>
+            <a href="#/system" data-tab="system" data-access="system" data-keywords="compatibility client voice releases">System & compatibility</a>
+          </div>
+          <div class="nav-group" data-group="staff">
+            <button type="button" class="nav-label" aria-expanded="true">Staff & audit</button>
+            <a href="#/staff" data-tab="staff" data-access="staff" data-keywords="roles permissions admins moderators">Staff roles</a>
+            <a href="#/audit" data-tab="audit" data-access="audit" data-keywords="log history actions">Audit log</a>
+          </div>
+          <div class="nav-group" data-group="health">
+            <button type="button" class="nav-label" aria-expanded="true">Health & monitoring</button>
+            <a href="#/performance" data-tab="performance" data-access="system" data-keywords="cpu memory latency">Performance</a>
+            <a href="#/app-errors" data-tab="app-errors" data-access="system" data-keywords="crashes errors desktop android ios web">App errors</a>
+            <a href="/status" target="_blank" rel="noopener noreferrer" title="Open the public Checkmate status page" data-keywords="uptime incidents">Status page ↗</a>
+            <a href="https://uptime.dawgcord.lol/uptime" target="_blank" rel="noopener noreferrer" title="Manage monitors in Checkmate" data-keywords="checkmate monitors">Uptime ↗</a>
+            <a href="https://uptime.dawgcord.lol/checks" target="_blank" rel="noopener noreferrer" title="View Checkmate check history" data-keywords="checkmate logs">Uptime logs ↗</a>
+          </div>
+          <p id="nav-empty" class="muted" hidden>No matching sections. Try another search.</p>
+        </nav>
+        <div class="sidebar-foot">
+          <div class="design-switch" role="radiogroup" aria-label="Admin panel design">
+            <span class="design-switch-label">Design</span>
+            <div class="design-switch-options">
+              <button type="button" role="radio" aria-checked="true" data-design="classic">Classic</button>
+              <button type="button" role="radio" aria-checked="false" data-design="material">Material</button>
+            </div>
+          </div>
+          <div class="design-switch scheme-switch" role="radiogroup" aria-label="Material color mode">
+            <span class="design-switch-label">Mode</span>
+            <div class="design-switch-options three">
+              <button type="button" role="radio" aria-checked="false" data-scheme="light">Light</button>
+              <button type="button" role="radio" aria-checked="false" data-scheme="dark">Dark</button>
+              <button type="button" role="radio" aria-checked="true" data-scheme="system">System</button>
+            </div>
+          </div>
+          <div class="me" id="me"></div>
+          <a class="btn ghost small" href="/status" title="Open the public status dashboard" target="_blank" rel="noopener"
+            >View status page ↗</a
+          >
+          <a class="btn ghost small" href="/app">Back to app</a>
+          <button class="btn ghost small" id="logout" type="button">Sign out</button>
+        </div>
+      </aside>
+      <main id="view" class="view"></main>
+    </div>
+
+    <div id="drawer" class="drawer" hidden>
+      <div class="drawer-backdrop" data-close></div>
+      <section class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+        <header class="drawer-head">
+          <h2 id="drawer-title"></h2>
+          <button class="btn ghost small" type="button" data-close aria-label="Close">✕</button>
+        </header>
+        <div id="drawer-body" class="drawer-body"></div>
+      </section>
+    </div>
+
+    <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <form method="dialog">
+        <span class="confirm-icon" aria-hidden="true">!</span>
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p id="confirm-message"></p>
+        <div class="confirm-actions">
+          <button class="btn ghost" id="confirm-cancel" value="cancel">Cancel</button>
+          <button class="btn danger" id="confirm-ok" value="confirm">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <script src="/admin/automod-appeals.js"></script>
+    <script src="/admin/admin.js?v=20261115-nav"></script>
+    <script src="/admin/staff.js"></script>
+    <script src="/admin/app-errors.js"></script>
+    <script src="/admin/safety.js"></script>
+  </body>
+</html>

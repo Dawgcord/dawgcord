@@ -1,0 +1,705 @@
+From d9db6a1444c15214b1dd5999e9db519b5e0a5ffe Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 26 Oct 2026 09:38:47 +0100
+Subject: [PATCH 3/4] feat(push): deliver notifications to the ios app through
+ apns
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01J7FYaEZAJ272bXg1fAyRjP
+---
+ .env.example                           |  10 ++
+ docker-compose.yml                     |   1 +
+ docs/features/notifications.md         |  21 +++-
+ docs/self-hosting/deploy.md            |   3 +
+ docs/self-hosting/external-services.md |   2 +
+ src/api/routes/users/@me/devices.ts    |  67 +++++++++-
+ src/api/util/index.ts                  |   1 +
+ src/api/util/utility/apnsPush.test.ts  |  64 ++++++++++
+ src/api/util/utility/apnsPush.ts       | 163 +++++++++++++++++++++++++
+ src/api/util/utility/notifications.ts  | 119 ++++++++++++------
+ src/database/entities/PushDevice.ts    |   1 +
+ 11 files changed, 406 insertions(+), 46 deletions(-)
+ create mode 100644 src/api/util/utility/apnsPush.test.ts
+ create mode 100644 src/api/util/utility/apnsPush.ts
+
+diff --git a/.env.example b/.env.example
+index e4606bd..1d2b314 100644
+--- a/.env.example
++++ b/.env.example
+@@ -48,5 +48,15 @@ FCM_SENDER_ID=
+ # Optional: defaults to the project_id in the service account.
+ FCM_PROJECT_ID=
+ 
++# Push notifications for the Dawgcord iOS app (Apple Push Notification service). Needs a paid Apple Developer
++# Program team: the app has to be signed by that team with push enabled, free Apple Accounts can't receive push.
++# Save the .p8 key as secrets/apns-key.p8 (no variable needed), or paste it here (base64), or set APNS_KEY_FILE.
++APNS_KEY=
++APNS_KEY_FILE=
++APNS_KEY_ID=
++APNS_TEAM_ID=
++# Optional: the app's bundle ID, used when a device doesn't send its own.
++APNS_TOPIC=
++
+ # Comma-separated first-party domains whose URL alone is not evidence of phishing.
+ AI_MODERATION_TRUSTED_DOMAINS=dawgcord.lol
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 77c6cfa..3224d40 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -128,6 +128,7 @@ services:
+       - sfu:/run/sfu
+       - ./assets/collectibles.json:/app/assets/collectibles.json:ro
+       # Firebase service account for Android push: drop the downloaded JSON in secrets/fcm-service-account.json
++      # Apple push key for iOS push (paid Apple Developer Program team): secrets/apns-key.p8
+       - ./secrets:/app/secrets:ro
+       # Desktop and Android releases, served at https://<domain>/download/ (upload them here by FTP/SFTP).
+       - ./installation-files:/app/installation-files:ro
+diff --git a/docs/features/notifications.md b/docs/features/notifications.md
+index 8b33414..f7244e6 100644
+--- a/docs/features/notifications.md
++++ b/docs/features/notifications.md
+@@ -50,7 +50,7 @@ Discord's web client has no service worker and no push hook, so two pieces outsi
+ - `assets/client_patches/75-web-push.js` runs on every page. Once the user is logged in and the browser has granted notification permission, it registers `/notifications-sw.js` with the scope `/notifications-sw/`, so it doesn't replace the e2ee service worker at `/`, subscribes with the instance's VAPID key and sends the subscription to `POST /users/@me/devices` as `{ "provider": "webpush", "token": "<subscription JSON>" }`. It runs again when the permission changes or the stored token changes, and it unsubscribes after a logout.
+ - `assets/public/notifications/sw.js` shows the notification and, on click, focuses an open tab and tells it to navigate to the message, or opens a new one.
+ 
+-`GET /users/@me/devices/web-push` returns `{ enabled, public_key }`. The device row is tied to the session that registered it, so logging out or removing the session from Devices deletes it. `POST /users/@me/devices` also stores the `gcm` and `apns` tokens mobile clients send, without delivering anything to them.
++`GET /users/@me/devices/web-push` returns `{ enabled, public_key }`. The device row is tied to the session that registered it, so logging out or removing the session from Devices deletes it. `POST /users/@me/devices` also stores the `gcm`, `apns` and `apns_sandbox` tokens the mobile apps send; see [Mobile push](#mobile-push).
+ 
+ Every new message runs through `dispatchMessagePush` after `MESSAGE_CREATE` goes out. It only looks at users who have a Web Push device and belong to the channel's guild or DM, then drops:
+ 
+@@ -82,3 +82,22 @@ Browsers only allow push on `https` origins and on `localhost`. Chrome, Edge and
+ ### Testing
+ 
+ `PORT=<port> bun scripts/dev/notifications-test.mjs` checks mention counts, DM settings, mention dismissal and Web Push against a running dev server. For the push part it starts a fake push service on `127.0.0.1`, decrypts what the server sends and checks the VAPID signature, so the config needs `security.allowPrivateNetworkRequests: true`. Without it the push part is skipped.
++
++## Mobile push
++
++The Android and iOS apps register with `POST /users/@me/devices`. Messages, reactions, friend requests, friends coming online and DM call rings go through the same rules as Web Push, except that a phone is skipped while its own session is connected (the app is open) or the user is active on another client, instead of whenever the user has any gateway session.
++
++### Android (Firebase Cloud Messaging)
++
++Android devices register as `gcm` with an FCM token. The server sends data-only, high-priority messages through the FCM v1 API, signed with the service account in `secrets/fcm-service-account.json` (or `FCM_SERVICE_ACCOUNT`). The app builds the notification itself, so it can decrypt end-to-end encrypted messages first. `GET /users/@me/devices/fcm` gives the app the Firebase client config and why push is off, and `POST /users/@me/devices/fcm/test` sends a test to the caller's devices.
++
++### iOS (Apple Push Notification service)
++
++iOS devices register as `apns` (builds signed for distribution) or `apns_sandbox` (development builds) with the hex device token, and `bundle_id`, which becomes the push topic. The server sends alert pushes over HTTP/2 to `api.push.apple.com` or `api.sandbox.push.apple.com` with an ES256 provider token made from the team's `.p8` key (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`). Encrypted messages arrive as "Sent an encrypted message", since the server can't read them and the app has no notification service extension yet. A `410`, `BadDeviceToken` or `DeviceTokenNotForTopic` answer deletes the device. `GET /users/@me/devices/apns` says whether push is on, and `POST /users/@me/devices/apns/test` sends a test.
++
++Apple only issues push credentials to paid Apple Developer Program (and Enterprise) teams. Xcode refuses the Push Notifications capability for a free Apple Account ("Personal development teams do not support the Push Notifications capability"), and AltStore, SideStore and Sideloadly re-sign the app with the installing user's own team, which drops the `aps-environment` entitlement unless that team is a paid one. So:
++
++- a build installed with a free Apple Account never gets a device token, and the app falls back to background refresh and local notifications;
++- push works for builds signed by the instance owner's paid team (TestFlight, ad hoc or development builds) when the server has that team's key;
++- a user with their own paid team who signs the app themselves gets a token for their own bundle ID, which the instance owner's key can't send to (Apple answers `DeviceTokenNotForTopic`).
++
+diff --git a/docs/self-hosting/deploy.md b/docs/self-hosting/deploy.md
+index a13cf42..5916060 100644
+--- a/docs/self-hosting/deploy.md
++++ b/docs/self-hosting/deploy.md
+@@ -76,6 +76,9 @@ Every variable lives in `.env`. `.env.example` lists all of them.
+ | `FCM_SERVICE_ACCOUNT`                                | no       | Firebase service account for push notifications to the Android app. Easiest: save the downloaded JSON as `secrets/fcm-service-account.json` next to `docker-compose.yml` (mounted read-only, found automatically). Otherwise paste the JSON here (one line, several lines in double quotes, or base64), or point `FCM_SERVICE_ACCOUNT_FILE` at a path inside the container. Push is off while the account, `FCM_ANDROID_APP_ID` or `FCM_API_KEY` is missing; the app's notification settings show the reason. |
+ | `FCM_ANDROID_APP_ID`, `FCM_API_KEY`                  | no       | The Android app ID (`1:<sender>:android:<hash>`) and web API key of the Firebase project. The app reads them from `GET /users/@me/devices/fcm` at runtime, so one APK works with any instance. |
+ | `FCM_PROJECT_ID`, `FCM_SENDER_ID`                    | no       | Optional overrides. The project ID defaults to the service account's, the sender ID to the middle part of the app ID. |
++| `APNS_KEY`                                           | no       | Apple push key (`.p8`) for push notifications to the iOS app. Easiest: save it as `secrets/apns-key.p8` (found automatically). Otherwise paste it here (base64, or the PEM with `\n`), or point `APNS_KEY_FILE` at a path inside the container. Only iPhones running a build signed by your paid Apple Developer Program team with the Push Notifications capability can receive it; see [notifications](../features/notifications.md#mobile-push). |
++| `APNS_KEY_ID`, `APNS_TEAM_ID`                        | no       | The key's ID and your team ID from the Apple Developer site. Push to iOS is off while the key or either ID is missing. |
++| `APNS_TOPIC`                                         | no       | The app's bundle ID, used for devices that don't send their own. |
+ | `REVISION`, `REVISION_TIME`                          | no       | Commit hash and commit time in Unix seconds, written to `.rev` in the image so the server reports which commit it runs. Fill them with `git rev-parse HEAD` and `git log -1 --format=%ct`.                                                                                                                                                           |
+ 
+ `E2EE_RECOVERY_MASTER_KEY` overrides the recovery key file when nonempty. `E2EE_RECOVERY_KEY_FILE` selects a path inside the server container; keep it under `/data/state` so the existing state volume persists it. Empty values use the default persistent `/data/state/.e2ee-recovery.key`. Do not change the master key after recovery records exist. A host path does not automatically mount into the container.
+diff --git a/docs/self-hosting/external-services.md b/docs/self-hosting/external-services.md
+index b7ce146..6221698 100644
+--- a/docs/self-hosting/external-services.md
++++ b/docs/self-hosting/external-services.md
+@@ -20,6 +20,8 @@ GIF search is an explicit exception to the local operation policy. It has its ow
+ | Twitch, Epic Games, Battle.net, Reddit, Facebook, GitHub, YouTube/Google, Spotify, Xbox/Microsoft, Discord, Twitter/X | Connected account OAuth                                                                         | Disabled under the default third-party policy; requires enabling/configuring the connection and user action.                                                                                                                                          |
+ | SMTP, Mailgun, Mailjet, SendGrid                                                                                      | Transactional email                                                                             | No email provider by default; an operator must configure one. SMTP can be self-hosted. These configured transports are independent of the third-party toggle.                                                                                         |
+ | Browser push provider                                                                                                 | Web push delivery to the user's browser endpoint                                                | Off by default; requires web-push configuration and third-party policy. Browser vendor may use Google, Mozilla, Apple or another endpoint.                                                                                                            |
++| Firebase Cloud Messaging (Google)                                                                                     | Push delivery to the Android app                                                                | Off until a service account, `FCM_ANDROID_APP_ID` and `FCM_API_KEY` are set; also blocked by `externalRequests.thirdParty=false`. |
++| Apple Push Notification service                                                                                       | Push delivery to the iOS app                                                                    | Off until `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` are set; also blocked by `externalRequests.thirdParty=false`. Needs a paid Apple Developer Program team. |
+ | S3-compatible storage / AWS S3                                                                                        | Optional object storage                                                                         | Local filesystem storage is the default. An operator can configure S3 or a compatible self-hosted service.                                                                                                                                            |
+ | cors.estrogen.delivery                                                                                                | Fetches link preview pages and serves embed and components media to clients                     | Used for every external link preview and media URL when `externalRequests.thirdParty` is on. The server reaches it through `PUBLIC_FETCH_PROXY`. |
+ | FixTweet API (`api.fxtwitter.com`)                                                                                    | Text, author and video of X and Twitter post links                                              | Used for `x.com` and `twitter.com` status links when `externalRequests.thirdParty` is on and `external.twitter` holds no API token. |
+diff --git a/src/api/routes/users/@me/devices.ts b/src/api/routes/users/@me/devices.ts
+index b585f20..c8a9fe5 100644
+--- a/src/api/routes/users/@me/devices.ts
++++ b/src/api/routes/users/@me/devices.ts
+@@ -3,7 +3,7 @@ import { route } from "@spacebar/api/middlewares";
+ import { PushDevice } from "@spacebar/database";
+ import { FieldErrors, isPublicUrl } from "@spacebar/util";
+ import { PushDeviceSchema } from "@spacebar/schemas";
+-import { fcmClientConfig, fcmProblem, sendFcm, vapidPublicKey } from "@spacebar/api/util";
++import { apnsEnabled, apnsProblem, fcmClientConfig, fcmProblem, sendFcm, sendMobilePush, vapidPublicKey } from "@spacebar/api/util";
+ 
+ const router = Router({ mergeParams: true });
+ 
+@@ -84,6 +84,51 @@ router.post(
+     },
+ );
+ 
++router.get(
++    "/apns",
++    route({
++        responses: {
++            200: {},
++        },
++    }),
++    (req: Request, res: Response) => {
++        res.json({ enabled: apnsEnabled(), problem: apnsProblem() });
++    },
++);
++
++router.post(
++    "/apns/test",
++    route({
++        responses: {
++            200: {},
++        },
++    }),
++    async (req: Request, res: Response) => {
++        const problem = apnsProblem();
++        const devices = await PushDevice.find({
++            where: [
++                { user_id: req.user_id, provider: "apns" },
++                { user_id: req.user_id, provider: "apns_sandbox" },
++            ],
++        });
++        if (problem) return res.json({ devices: devices.length, delivered: 0, problem });
++        let delivered = 0;
++        let failure: string | null = null;
++        for (const device of devices) {
++            const result = await sendMobilePush(device, { kind: "test", title: "Push notifications work", body: "This is a test notification from your instance." }).catch(
++                (e: Error) => {
++                    failure = e.message;
++                    return { status: 0, gone: false, reason: undefined as string | undefined };
++                },
++            );
++            if (result.gone) await PushDevice.delete({ id: device.id });
++            else if (result.status >= 200 && result.status < 300) delivered++;
++            else if (!failure) failure = `Apple answered ${result.status}${"reason" in result && result.reason ? ` ${result.reason}` : ""}`;
++        }
++        res.json({ devices: devices.length, delivered, problem: devices.length === 0 ? "this device is not registered yet" : delivered ? null : failure });
++    },
++);
++
+ router.post(
+     "/",
+     route({
+@@ -100,6 +145,10 @@ router.post(
+         const provider = body.provider.toLowerCase();
+         if (provider === "webpush" && !vapidPublicKey()) throw invalid("Web push is disabled on this instance.");
+         const subscription = provider === "webpush" ? await parseWebPushToken(body.token) : null;
++        const apns = provider === "apns" || provider === "apns_sandbox";
++        if (apns && !/^[0-9a-f]{64,200}$/i.test(body.token)) throw invalid("Expected an APNs device token in hex.");
++        if (apns && body.bundle_id && !/^[A-Za-z0-9.-]{1,155}$/.test(body.bundle_id))
++            throw FieldErrors({ bundle_id: { code: "BASE_TYPE_INVALID", message: "Expected a bundle ID." } });
+         const token = subscription?.endpoint ?? body.token;
+ 
+         await PushDevice.delete({ provider, token });
+@@ -111,11 +160,17 @@ router.post(
+             keys: subscription?.keys ?? null,
+             voip_provider: body.voip_provider ?? null,
+             voip_token: body.voip_token ?? null,
+-            options: body.options
+-                ? Object.fromEntries(
+-                      (["reactions", "friend_requests", "friend_online"] as const).flatMap((key) => (typeof body.options?.[key] === "boolean" ? [[key, body.options[key]]] : [])),
+-                  )
+-                : null,
++            options:
++                body.options || (apns && body.bundle_id)
++                    ? {
++                          ...Object.fromEntries(
++                              (["reactions", "friend_requests", "friend_online"] as const).flatMap((key) =>
++                                  typeof body.options?.[key] === "boolean" ? [[key, body.options[key]]] : [],
++                              ),
++                          ),
++                          ...(apns && body.bundle_id ? { apns_topic: body.bundle_id } : {}),
++                      }
++                    : null,
+         }).save();
+ 
+         const stale = await PushDevice.find({
+diff --git a/src/api/util/index.ts b/src/api/util/index.ts
+index e74a444..c3e72bb 100644
+--- a/src/api/util/index.ts
++++ b/src/api/util/index.ts
+@@ -53,6 +53,7 @@ export * from "./utility/store";
+ export * from "./utility/connectionCallback";
+ export * from "./utility/guildTransferCode";
+ export * from "./utility/fcmPush";
++export * from "./utility/apnsPush";
+ export * from "./utility/wishlist";
+ export * from "./utility/accountIps";
+ export * from "./utility/accountRemoval";
+diff --git a/src/api/util/utility/apnsPush.test.ts b/src/api/util/utility/apnsPush.test.ts
+new file mode 100644
+index 0000000..b71a844
+--- /dev/null
++++ b/src/api/util/utility/apnsPush.test.ts
+@@ -0,0 +1,64 @@
++/* SPDX-License-Identifier: AGPL-3.0-only */
++import assert from "node:assert/strict";
++import crypto from "node:crypto";
++import { test, mock, after } from "node:test";
++import { Config } from "@spacebar/util";
++
++const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
++const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
++process.env.APNS_KEY = Buffer.from(pem).toString("base64");
++process.env.APNS_KEY_ID = "ABC123DEFG";
++process.env.APNS_TEAM_ID = "TEAM123456";
++process.env.APNS_TOPIC = "lol.dawgcord.ios";
++
++after(() => mock.restoreAll());
++
++test("reads the .p8 key pasted in several ways and refuses other keys", async () => {
++    const { parseApnsKey } = await import("./apnsPush.js");
++    assert.equal(parseApnsKey(pem).asymmetricKeyType, "ec");
++    assert.equal(parseApnsKey(pem.replace(/\n/g, "\\n")).asymmetricKeyType, "ec");
++    assert.equal(parseApnsKey(`"${Buffer.from(pem).toString("base64")}"`).asymmetricKeyType, "ec");
++    const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
++    assert.throws(() => parseApnsKey(rsa), /P-256/);
++    assert.throws(() => parseApnsKey("not a key"), /\.p8/);
++});
++
++test("signs an ES256 provider token, sends an alert to the right host and topic and drops dead tokens", async () => {
++    mock.method(Config, "get", () => ({ externalRequests: { thirdParty: true } }));
++    const { apnsEnabled, apnsProblem, apnsTransport, sendApns } = await import("./apnsPush.js");
++    assert.equal(apnsEnabled(), true);
++    assert.equal(apnsProblem(), null);
++
++    const sent: { host: string; path: string; headers: Record<string, string>; body: string }[] = [];
++    apnsTransport.send = async (host, path, headers, body) => {
++        sent.push({ host, path, headers, body });
++        if (path.includes("dead")) return { status: 410, reason: "Unregistered" };
++        return { status: 200 };
++    };
++    const token = "a".repeat(64);
++    const result = await sendApns(token, { title: "Nora", body: "hi", thread: "123", data: { kind: "message", channel_id: "123", guild_id: null } });
++    assert.deepEqual(result, { status: 200, gone: false, reason: undefined });
++    assert.equal(sent[0].host, "api.push.apple.com");
++    assert.equal(sent[0].path, `/3/device/${token}`);
++    assert.equal(sent[0].headers["apns-topic"], "lol.dawgcord.ios");
++    assert.equal(sent[0].headers["apns-push-type"], "alert");
++    const [header, claims, signature] = sent[0].headers.authorization.replace("bearer ", "").split(".");
++    assert.deepEqual(JSON.parse(Buffer.from(header, "base64url").toString()), { alg: "ES256", kid: "ABC123DEFG" });
++    assert.equal(JSON.parse(Buffer.from(claims, "base64url").toString()).iss, "TEAM123456");
++    assert.ok(crypto.verify("SHA256", Buffer.from(`${header}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url")));
++    const payload = JSON.parse(sent[0].body);
++    assert.deepEqual(payload.aps.alert, { title: "Nora", body: "hi" });
++    assert.equal(payload.aps["thread-id"], "123");
++    assert.equal(payload.channel_id, "123");
++    assert.equal("guild_id" in payload, false);
++
++    await sendApns(token, { title: "x", body: "y" }, true, "lol.dawgcord.ios.TEAM123456");
++    assert.equal(sent[1].host, "api.sandbox.push.apple.com");
++    assert.equal(sent[1].headers["apns-topic"], "lol.dawgcord.ios.TEAM123456");
++    assert.equal(sent[1].headers.authorization, sent[0].headers.authorization, "the provider token is reused");
++
++    const count = sent.length;
++    const malformed = await sendApns("z".repeat(64), { title: "x", body: "y" });
++    assert.deepEqual([malformed.status, malformed.gone, sent.length], [400, true, count], "a token that isn't hex is dropped without asking Apple");
++    assert.equal((await sendApns("dead".repeat(16), { title: "x", body: "y" })).gone, true, "Unregistered tokens are dropped");
++});
+diff --git a/src/api/util/utility/apnsPush.ts b/src/api/util/utility/apnsPush.ts
+new file mode 100644
+index 0000000..0d9a7d1
+--- /dev/null
++++ b/src/api/util/utility/apnsPush.ts
+@@ -0,0 +1,163 @@
++/* SPDX-License-Identifier: AGPL-3.0-only */
++import crypto from "node:crypto";
++import fs from "node:fs";
++import http2 from "node:http2";
++import { Config } from "@spacebar/util";
++
++export interface ApnsMessage {
++    title: string;
++    body: string;
++    thread?: string;
++    collapseId?: string;
++    category?: string;
++    data?: Record<string, string | number | boolean | null | undefined>;
++}
++
++export interface ApnsResponse {
++    status: number;
++    reason?: string;
++}
++
++type ApnsSend = (host: string, path: string, headers: Record<string, string>, body: string) => Promise<ApnsResponse>;
++
++const DEFAULT_KEY_FILE = "/app/secrets/apns-key.p8";
++const JWT_LIFETIME_MS = 50 * 60 * 1000;
++let cachedKey: crypto.KeyObject | null | undefined;
++let keyProblem: string | null = null;
++let cachedJwt: { token: string; issued: number } | null = null;
++const sessions = new Map<string, http2.ClientHttp2Session>();
++
++export function parseApnsKey(raw: string): crypto.KeyObject {
++    let text = raw.trim().replace(/^﻿/, "");
++    if (text.length >= 2 && (text[0] === "'" || text[0] === '"') && text[text.length - 1] === text[0]) text = text.slice(1, -1).trim();
++    if (!text.includes("-----BEGIN") && /\.p8$/i.test(text)) {
++        if (!fs.existsSync(text)) throw new Error(`the file ${text} does not exist inside the container (mount it and use APNS_KEY_FILE)`);
++        text = fs.readFileSync(text, "utf8").trim();
++    }
++    if (!text.includes("-----BEGIN") && /^[A-Za-z0-9+/=_\s-]+$/.test(text)) {
++        const decoded = Buffer.from(text.replace(/\s+/g, ""), "base64").toString("utf8").trim();
++        if (decoded.includes("-----BEGIN")) text = decoded;
++    }
++    if (!text.includes("\n") && text.includes("\\n")) text = text.replace(/\\n/g, "\n");
++    if (!text.includes("PRIVATE KEY")) throw new Error("expected the .p8 key from Apple (it starts with -----BEGIN PRIVATE KEY-----), base64 encoded, or a path to the file");
++    const key = crypto.createPrivateKey(text);
++    if (key.asymmetricKeyType !== "ec") throw new Error("the key is not an Apple push key (P-256 elliptic curve)");
++    return key;
++}
++
++function readKey(): crypto.KeyObject | null {
++    if (cachedKey !== undefined) return cachedKey;
++    const file = process.env.APNS_KEY_FILE?.trim() || (fs.existsSync(DEFAULT_KEY_FILE) ? DEFAULT_KEY_FILE : undefined);
++    const inline = process.env.APNS_KEY?.trim();
++    if (!inline && !file) {
++        keyProblem = "no push key: put the .p8 key from Apple in secrets/apns-key.p8 or set APNS_KEY";
++        return (cachedKey = null);
++    }
++    try {
++        cachedKey = parseApnsKey(inline || file!);
++        keyProblem = null;
++        console.log(`[APNs] push to the iOS app is on, team ${process.env.APNS_TEAM_ID?.trim() || "(not set)"}`);
++    } catch (e) {
++        keyProblem = `the push key could not be read: ${(e as Error).message}`;
++        console.error(`[APNs] ${keyProblem}; push to the iOS app stays off`);
++        cachedKey = null;
++    }
++    return cachedKey;
++}
++
++export function apnsProblem(): string | null {
++    if (!readKey()) return keyProblem ?? "the push key is missing";
++    if (!process.env.APNS_KEY_ID?.trim()) return "APNS_KEY_ID is not set";
++    if (!process.env.APNS_TEAM_ID?.trim()) return "APNS_TEAM_ID is not set";
++    if (!Config.get().externalRequests.thirdParty) return "requests to third parties are turned off in the instance config (externalRequests.thirdParty)";
++    return null;
++}
++
++export function apnsEnabled() {
++    return !!readKey() && !!process.env.APNS_KEY_ID?.trim() && !!process.env.APNS_TEAM_ID?.trim();
++}
++
++export function apnsHost(sandbox: boolean) {
++    return sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
++}
++
++export function apnsJwt(now = Date.now()) {
++    if (cachedJwt && now - cachedJwt.issued < JWT_LIFETIME_MS) return cachedJwt.token;
++    const key = readKey();
++    if (!key) throw new Error("APNs is not configured");
++    const header = Buffer.from(JSON.stringify({ alg: "ES256", kid: process.env.APNS_KEY_ID!.trim() })).toString("base64url");
++    const claims = Buffer.from(JSON.stringify({ iss: process.env.APNS_TEAM_ID!.trim(), iat: Math.floor(now / 1000) })).toString("base64url");
++    const signature = crypto.sign("SHA256", Buffer.from(`${header}.${claims}`), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
++    cachedJwt = { token: `${header}.${claims}.${signature}`, issued: now };
++    return cachedJwt.token;
++}
++
++function session(host: string) {
++    const existing = sessions.get(host);
++    if (existing && !existing.closed && !existing.destroyed) return existing;
++    const client = http2.connect(`https://${host}`);
++    client.on("error", () => sessions.delete(host));
++    client.on("close", () => sessions.delete(host));
++    client.setTimeout(10 * 60 * 1000, () => client.close());
++    sessions.set(host, client);
++    return client;
++}
++
++const http2Send: ApnsSend = (host, path, headers, body) =>
++    new Promise((resolve, reject) => {
++        const req = session(host).request({ ":method": "POST", ":path": path, ...headers });
++        let status = 0;
++        let text = "";
++        req.setEncoding("utf8");
++        req.setTimeout(10_000, () => req.close(http2.constants.NGHTTP2_CANCEL));
++        req.on("response", (h) => (status = Number(h[":status"] ?? 0)));
++        req.on("data", (chunk: string) => (text += chunk));
++        req.on("end", () => {
++            let reason: string | undefined;
++            try {
++                reason = text ? (JSON.parse(text) as { reason?: string }).reason : undefined;
++            } catch {
++                reason = undefined;
++            }
++            resolve({ status, reason });
++        });
++        req.on("error", reject);
++        req.end(body);
++    });
++
++export const apnsTransport: { send: ApnsSend } = { send: http2Send };
++
++export function apnsPayload(message: ApnsMessage) {
++    const data = Object.fromEntries(Object.entries(message.data ?? {}).flatMap(([key, value]) => (value === null || value === undefined ? [] : [[key, value]])));
++    return {
++        aps: {
++            alert: { title: message.title, body: message.body },
++            sound: "default",
++            "mutable-content": 1,
++            ...(message.thread ? { "thread-id": message.thread } : {}),
++            ...(message.category ? { category: message.category } : {}),
++        },
++        ...data,
++    };
++}
++
++export async function sendApns(token: string, message: ApnsMessage, sandbox = false, topic?: string) {
++    if (!Config.get().externalRequests.thirdParty || !apnsEnabled()) return { status: 503, gone: false, skipped: true };
++    if (!/^[0-9a-f]{64,200}$/i.test(token)) return { status: 400, gone: true };
++    const appTopic = topic?.trim() || process.env.APNS_TOPIC?.trim();
++    if (!appTopic) return { status: 400, gone: false, reason: "MissingTopic" };
++    const headers: Record<string, string> = {
++        authorization: `bearer ${apnsJwt()}`,
++        "apns-topic": appTopic,
++        "apns-push-type": "alert",
++        "apns-priority": "10",
++        "apns-expiration": String(Math.floor(Date.now() / 1000) + 86400),
++        "content-type": "application/json",
++    };
++    if (message.collapseId) headers["apns-collapse-id"] = message.collapseId.slice(0, 64);
++    const res = await apnsTransport.send(apnsHost(sandbox), `/3/device/${token}`, headers, JSON.stringify(apnsPayload(message)));
++    if (res.status === 403 && res.reason === "ExpiredProviderToken") cachedJwt = null;
++    const gone = res.status === 410 || (res.status === 400 && (res.reason === "BadDeviceToken" || res.reason === "DeviceTokenNotForTopic"));
++    if (!gone && (res.status < 200 || res.status >= 300)) console.warn(`[APNs] delivery failed with ${res.status} ${res.reason ?? ""}`);
++    return { status: res.status, gone, reason: res.reason };
++}
+diff --git a/src/api/util/utility/notifications.ts b/src/api/util/utility/notifications.ts
+index 769bc2f..52c6448 100644
+--- a/src/api/util/utility/notifications.ts
++++ b/src/api/util/utility/notifications.ts
+@@ -4,6 +4,7 @@ import { Config, MessageFlags, onPresenceBroadcast, Permissions, PRESENCE_STALE_
+ import { ChannelOverride, ChannelType, DefaultUserGuildSettings, MuteConfig, RelationshipType, UserGuildSettings } from "@spacebar/schemas";
+ import { sendWebPush, vapidPublicKey } from "./webPush";
+ import { fcmEnabled, sendFcm } from "./fcmPush";
++import { apnsEnabled, sendApns } from "./apnsPush";
+ 
+ export interface AudienceMember {
+     id: string;
+@@ -135,6 +136,47 @@ interface PushDeviceRow {
+     provider: string;
+     token: string;
+     keys: WebPushKeys | null;
++    options?: Record<string, unknown> | null;
++}
++
++const APNS_PROVIDERS = ["apns", "apns_sandbox"];
++
++export const isMobileProvider = (provider: string) => provider === "gcm" || APNS_PROVIDERS.includes(provider);
++
++export function mobileProviders() {
++    return [...(fcmEnabled() ? ["gcm"] : []), ...(apnsEnabled() ? APNS_PROVIDERS : [])];
++}
++
++const mobileEnabled = () => mobileProviders().length > 0;
++
++const apnsText = (data: Record<string, string | number | boolean | null | undefined>) => {
++    const title = String(data.title ?? data.author_name ?? "Dawgcord");
++    if (data.kind === "call_ring") return { title: String(data.author_name ?? "Someone"), body: data.group ? `Calling you in ${data.group}` : "Incoming call" };
++    if (data.encrypted && !data.body) return { title, body: data.kind === "reaction" ? "Reacted to your message" : "Sent an encrypted message" };
++    return { title, body: String(data.body ?? "") };
++};
++
++export async function sendMobilePush(
++    device: { provider: string; token: string; options?: { apns_topic?: unknown } | null },
++    data: Record<string, string | number | boolean | null | undefined>,
++    collapseKey?: string,
++) {
++    if (device.provider === "gcm") return sendFcm(device.token, data, collapseKey);
++    if (data.kind === "call_ring_stop") return { status: 204, gone: false };
++    const topic = typeof device.options?.apns_topic === "string" ? device.options.apns_topic : undefined;
++    const text = apnsText(data);
++    return sendApns(
++        device.token,
++        {
++            ...text,
++            thread: typeof data.channel_id === "string" ? data.channel_id : undefined,
++            collapseId: data.kind === "message" ? undefined : collapseKey,
++            category: typeof data.kind === "string" ? data.kind : undefined,
++            data: { kind: data.kind, channel_id: data.channel_id, guild_id: data.guild_id, message_id: data.message_id, author_id: data.author_id },
++        },
++        device.provider === "apns_sandbox",
++        topic,
++    );
+ }
+ 
+ const ALL_MESSAGES = 0;
+@@ -297,13 +339,13 @@ async function pushPayload(channel: Channel, message: PushMessage) {
+ 
+ export async function dispatchMessagePush(message: PushMessage) {
+     const web = !!vapidPublicKey();
+-    const mobile = fcmEnabled();
+-    if ((!web && !mobile) || !message?.channel_id || Number(message.flags ?? 0) & SILENT) return;
++    const mobile = mobileProviders();
++    if ((!web && !mobile.length) || !message?.channel_id || Number(message.flags ?? 0) & SILENT) return;
+     const author_id = message.author?.id ?? null;
+-    const providers = [...(web ? ["webpush"] : []), ...(mobile ? ["gcm"] : [])];
++    const providers = [...(web ? ["webpush"] : []), ...mobile];
+     const audience = message.guild_id ? `SELECT id FROM members WHERE guild_id = $2` : `SELECT user_id FROM recipients WHERE channel_id = $2`;
+     const devices: PushDeviceRow[] = await PushDevice.query(
+-        `SELECT d.id::text AS id, d.user_id::text AS user_id, d.session_id, d.provider, d.token, d.keys FROM push_devices d WHERE d.provider = ANY($3::text[]) AND d.user_id IS DISTINCT FROM $1::bigint AND d.user_id IN (${audience})`,
++        `SELECT d.id::text AS id, d.user_id::text AS user_id, d.session_id, d.provider, d.token, d.keys, d.options FROM push_devices d WHERE d.provider = ANY($3::text[]) AND d.user_id IS DISTINCT FROM $1::bigint AND d.user_id IN (${audience})`,
+         [author_id, message.guild_id ?? message.channel_id, providers],
+     );
+     if (!devices.length) return;
+@@ -313,11 +355,11 @@ export async function dispatchMessagePush(message: PushMessage) {
+         onlineUsers(candidates),
+         activeUsers(candidates),
+         dndUsers(candidates),
+-        connectedSessions(devices.flatMap((d) => (d.provider === "gcm" && d.session_id ? [d.session_id] : []))),
++        connectedSessions(devices.flatMap((d) => (isMobileProvider(d.provider) && d.session_id ? [d.session_id] : []))),
+     ]);
+     const wants = (device: PushDeviceRow) =>
+         !quiet.has(device.user_id) &&
+-        (device.provider === "gcm" ? !active.has(device.user_id) && !(device.session_id && openApps.has(device.session_id)) : !online.has(device.user_id));
++        (isMobileProvider(device.provider) ? !active.has(device.user_id) && !(device.session_id && openApps.has(device.session_id)) : !online.has(device.user_id));
+     const eligible = devices.filter(wants);
+     if (!eligible.length) return;
+ 
+@@ -333,27 +375,26 @@ export async function dispatchMessagePush(message: PushMessage) {
+     const encrypted = !!message.envelope;
+     await Promise.all(
+         eligible
+-            .filter((device) => recipients.has(device.user_id) && (device.provider === "gcm" || device.keys))
++            .filter((device) => recipients.has(device.user_id) && (isMobileProvider(device.provider) || device.keys))
+             .map(async (device) => {
+                 try {
+-                    const { gone } =
+-                        device.provider === "gcm"
+-                            ? await sendFcm(
+-                                  device.token,
+-                                  {
+-                                      kind: "message",
+-                                      ...payload,
+-                                      body: encrypted ? "" : payload.body,
+-                                      encrypted,
+-                                      author_id: message.author?.id,
+-                                      author_name: message.member?.nick || message.author?.global_name || message.author?.username,
+-                                      mentioned: (message.mentions ?? []).some((user) => user.id === device.user_id),
+-                                      dm: channel.isDm(),
+-                                      sent_at: Date.now(),
+-                                  },
+-                                  message.channel_id,
+-                              )
+-                            : await sendWebPush({ endpoint: device.token, keys: device.keys! }, payload);
++                    const { gone } = isMobileProvider(device.provider)
++                        ? await sendMobilePush(
++                              device,
++                              {
++                                  kind: "message",
++                                  ...payload,
++                                  body: encrypted ? "" : payload.body,
++                                  encrypted,
++                                  author_id: message.author?.id,
++                                  author_name: message.member?.nick || message.author?.global_name || message.author?.username,
++                                  mentioned: (message.mentions ?? []).some((user) => user.id === device.user_id),
++                                  dm: channel.isDm(),
++                                  sent_at: Date.now(),
++                              },
++                              message.channel_id,
++                          )
++                        : await sendWebPush({ endpoint: device.token, keys: device.keys! }, payload);
+                     if (gone) await PushDevice.delete({ id: device.id });
+                 } catch (e) {
+                     console.warn(`[Push] delivery to ${device.provider} device ${device.id} failed:`, (e as Error).message);
+@@ -392,10 +433,10 @@ const avatarUrl = (user: { id: string; avatar?: string | null }) => {
+  * message pushes, nothing is sent while they're active elsewhere, have the app open, or are on Do Not Disturb.
+  */
+ export async function dispatchUserPush(user_ids: string[], kind: UserPushKind, data: Record<string, string | number | boolean | null | undefined>, collapseKey: string) {
+-    if (!fcmEnabled() || !user_ids.length) return;
++    if (!mobileEnabled() || !user_ids.length) return;
+     const devices: (PushDeviceRow & { options: Record<string, unknown> | null })[] = await PushDevice.query(
+-        `SELECT d.id::text AS id, d.user_id::text AS user_id, d.session_id, d.provider, d.token, d.keys, d.options FROM push_devices d WHERE d.provider = 'gcm' AND d.user_id = ANY($1::bigint[])`,
+-        [user_ids],
++        `SELECT d.id::text AS id, d.user_id::text AS user_id, d.session_id, d.provider, d.token, d.keys, d.options FROM push_devices d WHERE d.provider = ANY($2::text[]) AND d.user_id = ANY($1::bigint[])`,
++        [user_ids, mobileProviders()],
+     );
+     const wanted = devices.filter((d) => (typeof d.options?.[kind] === "boolean" ? d.options[kind] : USER_PUSH_DEFAULTS[kind]));
+     if (!wanted.length) return;
+@@ -410,7 +451,7 @@ export async function dispatchUserPush(user_ids: string[], kind: UserPushKind, d
+             .filter((d) => !quiet.has(d.user_id) && !active.has(d.user_id) && !(d.session_id && openApps.has(d.session_id)))
+             .map(async (device) => {
+                 try {
+-                    const { gone } = await sendFcm(device.token, { ...data, sent_at: Date.now() }, collapseKey);
++                    const { gone } = await sendMobilePush(device, { ...data, sent_at: Date.now() }, collapseKey);
+                     if (gone) await PushDevice.delete({ id: device.id });
+                 } catch (e) {
+                     console.warn(`[Push] ${kind} delivery to device ${device.id} failed:`, (e as Error).message);
+@@ -436,7 +477,7 @@ export async function pushReaction(opts: {
+ }) {
+     const { channel, message, reactor, emoji } = opts;
+     const owner = message.author_id;
+-    if (!owner || owner === reactor.id || !fcmEnabled()) return;
++    if (!owner || owner === reactor.id || !mobileEnabled()) return;
+     if (throttled(`reaction:${message.id}:${reactor.id}`, 10 * 60_000)) return;
+     if ((await usersBlocking(reactor.id, [owner])).has(owner)) return;
+     if (channel.guild_id) {
+@@ -472,7 +513,7 @@ export async function pushReaction(opts: {
+ 
+ /** A new friend request, or one you sent being accepted. */
+ export async function pushFriendRequest(to_id: string, from: PushUser, accepted: boolean) {
+-    if (!fcmEnabled() || throttled(`friend:${to_id}:${from.id}:${accepted}`, 60 * 60_000)) return;
++    if (!mobileEnabled() || throttled(`friend:${to_id}:${from.id}:${accepted}`, 60 * 60_000)) return;
+     const name = from.global_name || from.username;
+     await dispatchUserPush(
+         [to_id],
+@@ -495,11 +536,11 @@ const lastStatus = new Map<string, string>();
+ export async function pushFriendOnline(user_id: string, status: string) {
+     const previous = lastStatus.get(user_id);
+     lastStatus.set(user_id, status);
+-    if (previous === undefined || previous !== "offline" || status === "offline" || !fcmEnabled()) return;
++    if (previous === undefined || previous !== "offline" || status === "offline" || !mobileEnabled()) return;
+     const friends: { id: string }[] = await PushDevice.query(
+-        `SELECT DISTINCT r.from_id::text AS id FROM relationships r JOIN push_devices d ON d.user_id = r.from_id AND d.provider = 'gcm'
++        `SELECT DISTINCT r.from_id::text AS id FROM relationships r JOIN push_devices d ON d.user_id = r.from_id AND d.provider = ANY($3::text[])
+          WHERE r.to_id = $1 AND r.type = $2 AND (d.options->>'friend_online')::boolean IS TRUE`,
+-        [user_id, RelationshipType.FRIEND],
++        [user_id, RelationshipType.FRIEND, mobileProviders()],
+     );
+     const ids = friends.map((f) => f.id).filter((id) => !throttled(`online:${id}:${user_id}`, 30 * 60_000));
+     if (!ids.length) return;
+@@ -527,13 +568,13 @@ onPresenceBroadcast((user_id, status) => {
+  * gateway's CALL_UPDATE, so their devices are skipped; nobody on Do Not Disturb is rung.
+  */
+ export async function pushCallRing(channelId: string, ringerId: string | null, started: string[], stopped: string[]) {
+-    if (!fcmEnabled()) return;
++    if (!mobileEnabled()) return;
+     const send = async (user_ids: string[], data: Record<string, string>, skipOpen: boolean) => {
+         if (!user_ids.length) return;
+         const devices: PushDeviceRow[] = await PushDevice.query(
+-            `SELECT d.id::text AS id, d.user_id::text AS user_id, d.session_id, d.provider, d.token, d.keys FROM push_devices d
+-             WHERE d.provider = 'gcm' AND d.user_id = ANY($1::bigint[]) AND COALESCE((d.options->>'calls')::boolean, true)`,
+-            [user_ids],
++            `SELECT d.id::text AS id, d.user_id::text AS user_id, d.session_id, d.provider, d.token, d.keys, d.options FROM push_devices d
++             WHERE d.provider = ANY($2::text[]) AND d.user_id = ANY($1::bigint[]) AND COALESCE((d.options->>'calls')::boolean, true)`,
++            [user_ids, mobileProviders()],
+         );
+         if (!devices.length) return;
+         const [quiet, openApps] = await Promise.all([
+@@ -545,7 +586,7 @@ export async function pushCallRing(channelId: string, ringerId: string | null, s
+                 .filter((d) => !quiet.has(d.user_id) && !(d.session_id && openApps.has(d.session_id)))
+                 .map(async (device) => {
+                     try {
+-                        const { gone } = await sendFcm(device.token, { ...data, sent_at: Date.now() }, `call-${channelId}`);
++                        const { gone } = await sendMobilePush(device, { ...data, sent_at: Date.now() }, `call-${channelId}`);
+                         if (gone) await PushDevice.delete({ id: device.id });
+                     } catch (e) {
+                         console.warn(`[Push] call delivery to device ${device.id} failed:`, (e as Error).message);
+diff --git a/src/database/entities/PushDevice.ts b/src/database/entities/PushDevice.ts
+index b980a14..248693d 100644
+--- a/src/database/entities/PushDevice.ts
++++ b/src/database/entities/PushDevice.ts
+@@ -8,6 +8,7 @@ export interface PushDeviceOptions {
+     reactions?: boolean;
+     friend_requests?: boolean;
+     friend_online?: boolean;
++    apns_topic?: string;
+ }
+ 
+ export interface WebPushKeys {
+-- 
+2.43.0
+

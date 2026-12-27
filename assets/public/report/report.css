@@ -1,0 +1,40 @@
+.page-report { background: #101112 !important; color: #f4f4f5; }
+.report-main { width: 100%; flex: 1 0 auto; min-width: 0; padding: 56px 20px 88px; }
+.report-wrap { width: min(760px, 100%); margin-inline: auto; }
+.report-eyebrow { margin: 0 0 12px; color: #a1a1aa; font-size: 11px; font-weight: 800; letter-spacing: .15em; }
+.report-heading { margin-bottom: 28px; }
+.report-heading h1 { margin: 0; color: #f4f4f5; font-size: clamp(36px, 5vw, 52px); font-weight: 800; line-height: 1.05; letter-spacing: -.045em; }
+.report-heading p { max-width: 620px; margin: 14px 0 0; color: #a1a1aa; font-size: 16px; line-height: 1.65; }
+.report-card { display: grid; gap: 22px; padding: clamp(20px, 4vw, 32px); border: 1px solid rgba(245,245,245,.1); border-radius: 20px; background: #171819; box-shadow: inset 0 0 0 1px rgba(255,255,255,.025), 0 18px 45px rgba(0,0,0,.16); }
+.report-field { display: grid; gap: 8px; min-width: 0; }
+.report-field label { color: #f4f4f5; font-size: 14px; font-weight: 700; }
+.report-field label span { color: #85868c; font-weight: 500; }
+.report-field input,
+.report-field select,
+.report-field textarea { width: 100%; min-width: 0; border: 1px solid rgba(245,245,245,.13); border-radius: 11px; background: #111213; color: #f4f4f5; font: inherit; font-size: 14px; outline: none; }
+.report-field input,
+.report-field select { min-height: 44px; padding: 0 12px; }
+.report-field textarea { min-height: 132px; padding: 11px 12px; resize: vertical; line-height: 1.55; }
+.report-field input::placeholder,
+.report-field textarea::placeholder { color: #707178; }
+.report-field input:focus,
+.report-field select:focus,
+.report-field textarea:focus { border-color: #78aaff; box-shadow: 0 0 0 3px rgba(70,135,255,.16); }
+.report-field input[aria-invalid="true"] { border-color: #db6e6e; }
+.report-hint { margin: 0; color: #85868c; font-size: 12px; line-height: 1.5; }
+.report-counter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; color: #85868c; font-size: 11px; }
+.report-privacy { display: flex; align-items: flex-start; gap: 11px; padding: 13px 14px; border: 1px solid rgba(245,245,245,.08); border-radius: 12px; background: rgba(255,255,255,.025); }
+.report-privacy svg { width: 19px; height: 19px; flex: none; margin-top: 1px; color: #a1a1aa; }
+.report-privacy p { margin: 0; color: #a1a1aa; font-size: 12px; line-height: 1.55; }
+.report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.report-actions .button { min-height: 44px; padding-inline: 18px; }
+.report-actions .button:disabled { cursor: not-allowed; opacity: .5; }
+.report-cancel { color: #b8b8bd; font-size: 13px; font-weight: 600; text-decoration: none; }
+.report-cancel:hover { color: #fff; }
+.report-feedback,
+.report-signin { margin: -8px 0 0; color: #b8b8bd; font-size: 13px; line-height: 1.5; }
+.report-feedback[data-state="error"] { color: #ff9aa4; }
+.report-feedback[data-state="success"] { color: #80d2a5; }
+.report-signin a { color: #d4d4d8; font-weight: 700; }
+.report-footnote { max-width: 680px; margin: 18px 0 0; color: #85868c; font-size: 12px; line-height: 1.6; }
+@media (max-width: 620px) { .report-main { padding: 36px 14px 60px; } .report-actions { align-items: stretch; flex-direction: column; } .report-actions .button { width: 100%; } .report-cancel { padding: 5px 0; text-align: center; } }

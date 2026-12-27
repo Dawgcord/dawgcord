@@ -1,0 +1,5 @@
+Hey {userUsername},
+
+The phone number ending in {phoneNumber} was removed from your account and added to a different {instanceName} account.
+
+A phone number can be linked to one {instanceName} account at a time. If you didn't do this, change your password.

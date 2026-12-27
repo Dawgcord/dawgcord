@@ -1,0 +1,320 @@
+:root {
+  --c-r: #e03131;
+  --c-y: #f5b400;
+  --c-g: #2f9e44;
+  --c-b: #1971c2;
+}
+
+.center-row {
+  justify-content: center;
+  gap: 0;
+}
+
+.tilt-l {
+  rotate: -12deg;
+  margin-right: -16px;
+}
+
+.tilt-r {
+  rotate: 12deg;
+  margin-left: -16px;
+}
+
+.ccard {
+  --w: 74px;
+  position: relative;
+  width: var(--w);
+  height: calc(var(--w) * 1.5);
+  flex: none;
+  padding: 0;
+  border: 4px solid #fff;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: 900;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 45%);
+  cursor: pointer;
+  transition: translate 140ms, scale 140ms, filter 140ms;
+}
+
+.c-r {
+  background: var(--c-r);
+}
+
+.c-y {
+  background: var(--c-y);
+}
+
+.c-g {
+  background: var(--c-g);
+}
+
+.c-b {
+  background: var(--c-b);
+}
+
+.c-w {
+  background: conic-gradient(var(--c-r) 0 25%, var(--c-y) 0 50%, var(--c-g) 0 75%, var(--c-b) 0);
+}
+
+.c-back {
+  background: #1e1f22;
+  background-image: repeating-linear-gradient(45deg, #2b2d3a 0 6px, #1e1f22 6px 12px);
+}
+
+.ccard .oval {
+  position: absolute;
+  inset: 16% 10%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  rotate: -25deg;
+}
+
+.ccard .big {
+  rotate: 25deg;
+  font-size: calc(var(--w) * 0.42);
+  line-height: 1;
+  color: var(--ink, #1e1f22);
+  -webkit-text-stroke: 0;
+}
+
+.c-r .big {
+  color: var(--c-r);
+}
+
+.c-y .big {
+  color: #b58300;
+}
+
+.c-g .big {
+  color: var(--c-g);
+}
+
+.c-b .big {
+  color: var(--c-b);
+}
+
+.c-w .oval {
+  background: #1e1f22;
+}
+
+.c-w .big {
+  color: #fff;
+}
+
+.back-logo {
+  background: #5865f2 !important;
+  color: #fff;
+  font-size: 28px;
+}
+
+.ccard .corner {
+  position: absolute;
+  font-size: calc(var(--w) * 0.2);
+  line-height: 1;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 50%);
+}
+
+.corner.tl {
+  top: 5px;
+  left: 6px;
+}
+
+.corner.br {
+  bottom: 5px;
+  right: 6px;
+  rotate: 180deg;
+}
+
+.game {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.opponents {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.opp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.opp.active {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.oname {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fan {
+  display: flex;
+}
+
+.fan .mini {
+  width: 12px;
+  height: 18px;
+  border-radius: 2px;
+  background: #2b2d3a;
+  border: 1px solid #fff;
+}
+
+.fan .mini + .mini {
+  margin-left: -7px;
+}
+
+.banner.mine {
+  background: var(--accent);
+  border-radius: 10px;
+}
+
+.center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  min-height: 160px;
+}
+
+.pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.pile .ccard {
+  --w: 96px;
+}
+
+.deck.can {
+  animation: glow 1.4s ease-in-out infinite;
+}
+
+@keyframes glow {
+  50% {
+    box-shadow: 0 0 0 4px var(--accent), 0 3px 8px rgb(0 0 0 / 45%);
+  }
+}
+
+.top {
+  cursor: default;
+}
+
+.color-dot {
+  padding: 2px 10px;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.center-info {
+  align-items: center;
+}
+
+.dir {
+  font-size: 40px;
+  color: var(--text-2);
+}
+
+.pending {
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--bad);
+}
+
+.log-line {
+  min-height: 20px;
+}
+
+.hand {
+  display: flex;
+  justify-content: center;
+  padding: 18px 8px 4px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.hand .ccard {
+  margin-left: calc(var(--w) * -0.32);
+}
+
+.hand .ccard:first-child {
+  margin-left: 0;
+}
+
+.hand .ccard.ok {
+  translate: 0 -14px;
+}
+
+.hand .ccard.no {
+  filter: brightness(0.6);
+  cursor: default;
+}
+
+.hand .ccard.fresh {
+  outline: 3px solid var(--warn);
+}
+
+@media (hover: hover) {
+  .hand .ccard.ok:hover {
+    translate: 0 -26px;
+    z-index: 2;
+  }
+}
+
+.hand-actions {
+  min-height: 36px;
+}
+
+.pulse {
+  animation: glow 1s infinite;
+}
+
+.end {
+  min-width: 260px;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 55%);
+}
+
+.swatch-btn {
+  width: 64px;
+  height: 64px;
+  border: 3px solid #fff;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .ccard {
+    --w: 56px;
+  }
+  .pile .ccard {
+    --w: 72px;
+  }
+}

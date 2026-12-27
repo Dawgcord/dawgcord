@@ -1,0 +1,19 @@
+:is(:root, *).theme-dark,
+:is(:root, *).theme-darker,
+:is(:root, *).theme-midnight {
+    color-scheme: dark;
+}
+
+:is(:root, *).theme-light {
+    color-scheme: light;
+}
+
+[class*="flowerStarContainer__"] [class*="childContainer__"] > svg[width="13"] {
+    width: 12px;
+    height: 12px;
+}
+
+[class*="badgeGraphic__"]:not([class*="badgeGraphicAnimated__"]) {
+    width: 256px;
+    height: 160px;
+}

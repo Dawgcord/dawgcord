@@ -1,0 +1,144 @@
+.fc-official {
+    position: relative;
+    margin: 16px 0 24px;
+    padding: 14px 16px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--border-subtle, rgb(255 255 255 / 8%));
+    background:
+        linear-gradient(115deg, rgb(57 135 255 / 22%), rgb(57 135 255 / 4%) 55%, transparent),
+        var(--background-secondary, #1e1f22);
+    overflow: hidden;
+}
+
+.fc-official::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--fc-official-backdrop, none);
+    background-size: cover;
+    background-position: center;
+    opacity: 0.18;
+    pointer-events: none;
+}
+
+.fc-official > * {
+    position: relative;
+}
+
+.fc-official-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    color: #78aaff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.fc-official-body {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    cursor: pointer;
+}
+
+.fc-official-body:focus-visible {
+    outline: 2px solid #3987ff;
+    outline-offset: 4px;
+    border-radius: 12px;
+}
+
+.fc-official-icon {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    object-fit: cover;
+    background: #3987ff;
+}
+
+.fc-official-initial {
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.fc-official-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.fc-official-name {
+    color: var(--header-primary, #f2f3f5);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 22px;
+}
+
+.fc-official-description {
+    margin-top: 2px;
+    color: var(--text-muted, #b5bac1);
+    font-size: 14px;
+    line-height: 18px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.fc-official-stats {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    color: var(--text-muted, #b5bac1);
+    font-size: 12px;
+}
+
+.fc-official-online {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-positive, #23a55a);
+}
+
+.fc-official-dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+}
+
+.fc-official-action {
+    flex: none;
+    padding: 8px 18px;
+    border-radius: 8px;
+    background: #3987ff;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.fc-official-body:hover .fc-official-action {
+    background: #4b92ff;
+}
+
+.fc-official-joined {
+    background: var(--button-secondary-background, #4e5058);
+}
+
+.fc-official-body:hover .fc-official-joined {
+    background: var(--button-secondary-background-hover, #6d6f78);
+}
+
+.fc-official-body:disabled {
+    cursor: progress;
+}

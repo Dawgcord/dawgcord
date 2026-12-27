@@ -1,0 +1,76 @@
+diff --git a/src/plugins/webScreenShare.browser/index.tsx b/src/plugins/webScreenShare.browser/index.tsx
+--- a/src/plugins/webScreenShare.browser/index.tsx
++++ b/src/plugins/webScreenShare.browser/index.tsx
+@@ -26,7 +26,11 @@
+ 
+ const logger = new Logger("VencordScreenShare");
+ 
+-const getDisplayMedia = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
++const getDisplayMedia = navigator.mediaDevices?.getDisplayMedia?.bind(navigator.mediaDevices);
++
++const mobileCapture = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
++const MOBILE_MAX_HEIGHT = 720;
++const MOBILE_MAX_FRAME_RATE = 30;
+ 
+ function openScreenSharePicker(options: DisplayMediaStreamOptions) {
+     return new Promise<MediaStream>((resolve, reject) => {
+@@ -95,8 +99,8 @@
+ 
+     async function stream() {
+         try {
+-            const frameRate = Number(liveSettings.frameRate);
+-            const height = Number(liveSettings.resolution);
++            const frameRate = mobileCapture ? Math.min(Number(liveSettings.frameRate), MOBILE_MAX_FRAME_RATE) : Number(liveSettings.frameRate);
++            const height = mobileCapture ? Math.min(Number(liveSettings.resolution), MOBILE_MAX_HEIGHT) : Number(liveSettings.resolution);
+ 
+             // const conn = [...MediaEngineStore.getMediaEngine().connections].find(
+             //     connection => connection.userId === UserStore.getCurrentUser().id
+@@ -108,13 +112,13 @@
+             delete videoOptions.width;
+ 
+             submit(
+-                getDisplayMedia({
++                getDisplayMedia!({
+                     video: {
+                         ...videoOptions,
+-                        frameRate,
+-                        height,
++                        frameRate: { ideal: frameRate, max: frameRate },
++                        height: { ideal: height, max: height },
+                     },
+-                    audio: {
++                    audio: mobileCapture ? false : {
+                         ...audioOptions,
+                         restrictOwnAudio: true,
+                     },
+@@ -274,10 +278,10 @@
+     managedStyle,
+ 
+     start() {
+-        navigator.mediaDevices.getDisplayMedia = openScreenSharePicker;
++        if (getDisplayMedia) navigator.mediaDevices.getDisplayMedia = openScreenSharePicker;
+     },
+     stop() {
+-        navigator.mediaDevices.getDisplayMedia = getDisplayMedia;
++        if (getDisplayMedia) navigator.mediaDevices.getDisplayMedia = getDisplayMedia;
+     },
+ 
+     patches: [
+@@ -292,13 +296,13 @@
+     // this is a maximum, not a true default, this is later constrained properly in GDM anyways
+     // and this way we don't pre-emptively neuter the max stream quality
+     getGoliveMaxQuality(opts: any) {
+-        const framerate = 120;
+-        const height = 2160;
+-        const width = 3840;
++        const framerate = mobileCapture ? MOBILE_MAX_FRAME_RATE : 120;
++        const height = mobileCapture ? MOBILE_MAX_HEIGHT : 2160;
++        const width = mobileCapture ? 1280 : 3840;
+ 
+         Object.assign(opts, {
+             bitrateMin: 500000,
+-            bitrateMax: 8000000,
++            bitrateMax: mobileCapture ? 2500000 : 8000000,
+             bitrateTarget: 600000
+         });
+         if (opts?.encode) {

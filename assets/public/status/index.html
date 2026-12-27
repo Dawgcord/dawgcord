@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Is Dawgcord working? Live service health, active incidents and recent uptime." />
+    <title>__INSTANCE_NAME__ status</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/assets/site-shell.css?v=20261101-build-24" />
+    <link rel="stylesheet" href="/assets/site-footer.css?v=20261031-build-16" />
+    <style>
+      @font-face{font-family:"gg sans";font-weight:400;font-display:swap;src:url(/assets/66d715454104d24e.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:500;font-display:swap;src:url(/assets/b272b33815319bae.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:600;font-display:swap;src:url(/assets/2df2c3ff74408972.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:700;font-display:swap;src:url(/assets/189422196a4f8b53.woff2) format("woff2")}
+      @font-face{font-family:"gg sans";font-weight:800;font-display:swap;src:url(/assets/b2fdbe507d6ce9ef.woff2) format("woff2")}
+      :root{color-scheme:dark;font-family:"gg sans","Noto Sans","Helvetica Neue",Helvetica,Arial,sans-serif;background:#101112;color:#f4f4f5;--bg:#101112;--panel:#171819;--panel-raised:#202326;--line:rgba(245,245,245,.09);--line-strong:rgba(245,245,245,.14);--text:#f4f4f5;--muted:#b8b8bd;--quiet:#85868c;--blue:#3987ff;--blue-dark:#2463d9;--green:#63b58a;--amber:#f5c46b;--orange:#e58a53;--red:#ef6464;--empty:#303235}
+      *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#45474b transparent}
+      html{min-height:100%;scroll-behavior:smooth}
+      body{min-height:100vh;margin:0;display:flex;flex-direction:column;background:radial-gradient(55% 34% at 50% 0%,rgba(57,135,255,.09),transparent 76%),var(--bg);color:var(--text);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+      a{color:inherit}
+      [hidden]{display:none!important}
+      .status-skip{position:absolute;z-index:1000;top:12px;left:12px;padding:9px 13px;border-radius:10px;background:#f4f4f5;color:#111214;transform:translateY(-160%)}
+      .status-skip:focus{transform:none}
+      .status-shell{width:min(1120px,calc(100% - 36px));margin:0 auto;padding:62px 0 48px;flex:1}
+      .status-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:36px;min-height:210px;padding:10px 0 42px;border-bottom:1px solid var(--line)}
+      .status-copy{min-width:0}
+      .status-hero h1{max-width:17ch;margin:0;font-size:clamp(38px,6vw,66px);font-weight:850;line-height:.99;letter-spacing:-.06em;text-wrap:balance}
+      .status-hero h1 mark{display:inline-block;padding:.035em .16em .07em;border-radius:10px;background:var(--blue);color:#fff;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+      .status-lead{max-width:62ch;margin:16px 0 0;color:var(--muted);font-size:clamp(15px,1.8vw,18px);line-height:1.6}
+      .status-meta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:17px;color:var(--quiet);font-size:12px}
+      .status-meta strong{color:#d7e8ff;font-weight:650}
+      .status-state-mark{display:grid;place-items:center;width:112px;height:112px;border-radius:32px;background:linear-gradient(145deg,#4b92ff,#2463d9);color:#fff;box-shadow:0 14px 38px rgba(36,99,217,.24),inset 0 1px 0 rgba(255,255,255,.24);transform:rotate(5deg)}
+      .status-state-mark svg{width:56px;height:56px;transform:rotate(-5deg)}
+      .status-state-mark.degraded{background:linear-gradient(145deg,#f5c46b,#d58a35);box-shadow:0 14px 38px rgba(213,138,53,.16)}
+      .status-state-mark.outage{background:linear-gradient(145deg,#ef7777,#bd3f49);box-shadow:0 14px 38px rgba(189,63,73,.18)}
+      .status-state-mark.maintenance{background:linear-gradient(145deg,#4b92ff,#2463d9)}
+      .history-section{padding:34px 0 12px}
+      .history-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 16px;flex-wrap:wrap}
+      .history-controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+      .history-ranges{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.035)}
+      .history-ranges button{min-height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:700;cursor:pointer;transition:background .16s ease,color .16s ease}
+      .history-ranges button:hover{background:rgba(255,255,255,.07);color:#fff}
+      .history-ranges button[aria-pressed="true"]{background:var(--blue);color:#fff;box-shadow:0 2px 8px rgba(36,99,217,.22)}
+      .history-head h2{margin:0;font-size:clamp(23px,3vw,30px);font-weight:850;line-height:1.08;letter-spacing:-.05em}
+      .history-head h2 mark{padding:.02em .14em .06em;border-radius:7px;background:rgba(57,135,255,.16);color:#78aaff}
+      .legend{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin:0;padding:0;list-style:none;color:var(--muted);font-size:11px;font-weight:600}
+      .legend li{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+      .legend i{width:7px;height:7px;border-radius:2px;background:var(--green)}
+      .legend .degraded{background:var(--amber)}.legend .down{background:var(--red)}.legend .no-data{background:#45474b}
+      .service-list{display:grid;gap:11px}
+      .service{min-width:0;padding:17px 19px 13px;border:1px solid var(--line);border-radius:19px;background:var(--panel);box-shadow:inset 0 1px 0 rgba(255,255,255,.02);transition:border-radius .42s cubic-bezier(.3,1.5,.55,1)}
+      .service:hover{border-radius:23px}
+      .service-top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+      .service-ident{display:flex;align-items:center;gap:12px;min-width:0}
+      .service-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:11px;background:rgba(57,135,255,.12);color:#78aaff}
+      .service-icon svg{width:17px;height:17px}
+      .service-name{min-width:0}
+      .service-name h3{margin:0;font-size:14px;font-weight:800;letter-spacing:-.015em}
+      .service-name small{display:block;margin-top:2px;color:var(--quiet);font-size:11px;font-variant-numeric:tabular-nums}
+      .service-state{display:inline-flex;align-items:center;gap:7px;flex:none;color:var(--green);font-size:11px;font-weight:750;white-space:nowrap}
+      .service-state:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+      .service-state.degraded{color:var(--amber)}.service-state.down{color:var(--red)}.service-state.maintenance{color:#78aaff}.service-state.unknown{color:var(--quiet)}
+      .bars{display:grid;grid-template-columns:repeat(var(--history-days,90),minmax(0,1fr));gap:3px;height:40px;margin-top:16px}
+      .bars i{position:relative;display:block;min-width:0;border:0;border-radius:4px;background:var(--green);outline-offset:4px;cursor:default;transition:filter .18s ease}
+      .history-tip{z-index:2;position:absolute;left:50%;bottom:calc(100% + 10px);display:inline-flex;flex-direction:column;align-items:center;padding:7px 12px;border-radius:12px;background:#1f2a4d;color:#fff;font-size:.8rem;line-height:1.35;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;translate:-50% 0;transition:opacity .15s ease,visibility .15s ease}
+      .history-tip b{font-weight:800}
+      .bars i:hover,.bars i:focus-visible{filter:brightness(1.18)}
+      .bars i:hover .history-tip,.bars i:focus-visible .history-tip{opacity:1;visibility:visible}
+      .bars i:last-child .history-tip,.bars i:nth-last-child(2) .history-tip{left:95%;align-items:flex-end;translate:calc(14px - 100%) 0}
+      .bars .degraded{background:var(--amber)}.bars .down{background:var(--red)}.bars .no-data{background:#45474b}
+      .bars-ends{display:flex;justify-content:space-between;gap:12px;margin-top:6px;color:var(--quiet);font-size:10px}
+      .status-empty{padding:22px 20px;border:1px solid var(--line);border-radius:17px;background:var(--panel);color:var(--muted);font-size:13px}
+      .optional-section{margin-top:28px}
+      .optional-section h2{margin:0 0 12px;font-size:20px;letter-spacing:-.035em}
+      .incident-list{display:grid;gap:9px}
+      .incident{padding:15px 17px;border:1px solid var(--line);border-radius:15px;background:var(--panel)}
+      .incident-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+      .incident h3{margin:0;font-size:14px;font-weight:750}
+      .incident-state{font-size:11px;color:var(--amber);font-weight:700}
+      .incident-meta{margin-top:5px;color:var(--quiet);font-size:11px}
+      .incident-body{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55;white-space:pre-wrap}
+      .status-footer{width:min(1320px,calc(100% - 32px));margin:0 auto 24px}
+      .site-footer .footer-brand-link{display:inline-flex;align-items:center;gap:10px}
+      .site-footer .footer-brand-link svg,.site-footer .footer-brand-link img{width:34px;height:34px;border-radius:10px}
+      @media(max-width:760px){.status-shell{padding-top:38px}.status-hero{min-height:0;grid-template-columns:minmax(0,1fr) auto;gap:18px;padding-bottom:30px}.status-state-mark{width:82px;height:82px;border-radius:25px}.status-state-mark svg{width:42px;height:42px}.status-hero h1{font-size:clamp(34px,7.3vw,52px)}.history-head{align-items:flex-start;flex-direction:column}.history-controls{width:100%;justify-content:space-between}.legend{justify-content:flex-start}}
+      @media(max-width:560px){.status-shell{width:calc(100% - 24px);padding:28px 0 34px}.status-hero{grid-template-columns:minmax(0,1fr);gap:17px}.status-state-mark{grid-row:1;width:58px;height:58px;border-radius:18px}.status-state-mark svg{width:30px;height:30px}.status-hero h1{font-size:clamp(35px,10vw,48px)}.status-lead{font-size:14px}.status-meta{font-size:11px;gap:8px 14px}.service{padding:14px 13px 12px;border-radius:15px}.bars{gap:2px;height:36px}.bars i{border-radius:3px}.service-state{font-size:10px}.service-name h3{font-size:13px}.status-footer{width:calc(100% - 24px)}.history-controls{align-items:flex-start;flex-direction:column;gap:12px}.history-ranges{width:100%;justify-content:space-between}.history-ranges button{flex:1;padding-inline:5px;font-size:10px}}
+      .service-icon.website{background:rgba(99,181,138,.13);color:#83d4a8}
+      .service-icon.api{background:rgba(57,135,255,.13);color:#8bb8ff}
+      .service-icon.gateway{background:rgba(245,196,107,.13);color:#f5c46b}
+      .service-icon.generic{background:rgba(184,184,189,.1);color:#c3c6ce}
+      .service-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--quiet);font-size:11px;font-variant-numeric:tabular-nums}
+      .service-meta .separator{opacity:.6}
+      .status-hero,.history-section,.optional-section{scroll-margin-top:24px}
+      @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+    </style>
+    <meta name="theme-color" content="#4a8bef" />
+    <link rel="canonical" href="https://dawgcord.lol/status/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="__INSTANCE_NAME__" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="__INSTANCE_NAME__ status" />
+    <meta property="og:description" content="Is Dawgcord working? Live service health, active incidents and recent uptime." />
+    <meta property="og:url" content="https://dawgcord.lol/status/" />
+    <meta property="og:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1672" />
+    <meta property="og:image:height" content="941" />
+    <meta property="og:image:alt" content="A preview of the Dawgcord app" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="__INSTANCE_NAME__ status" />
+    <meta name="twitter:description" content="Is Dawgcord working? Live service health, active incidents and recent uptime." />
+    <meta name="twitter:image" content="https://dawgcord.lol/assets/dawgcord-chat-preview.webp" />
+    <meta name="twitter:image:alt" content="A preview of the Dawgcord app" />
+    <link rel="stylesheet" href="/assets/site-masthead.css?v=20261101-m5" />
+  </head>
+  <body class="page-status" data-instance="__INSTANCE_NAME__">
+    <a class="status-skip" href="#main">Skip to content</a>
+    <header class="site-header shared-subpage-header" data-shell-header>
+      <div class="header-inner">
+        <a class="brand" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span class="brand-name">__INSTANCE_NAME__</span></a>
+<div class="header-actions"><div class="site-auth-actions nav-auth-duo" data-site-auth-actions><a class="button button-secondary" href="/login" data-auth-link>Log in</a><a class="button button-primary" href="/download/" data-header-download>Download</a></div></div>
+      </div>
+</header>
+    <main class="status-shell" id="main">
+      <section class="status-hero" aria-labelledby="status-title" data-reveal>
+        <div class="status-copy">
+          <h1 id="status-title">Checking <mark>status</mark></h1>
+          <p class="status-lead" id="status-description">Live service health and the last 90 days of uptime.</p>
+          <div class="status-meta">
+            <span id="updated">Last checked: waiting for Checkmate…</span>
+          </div>
+        </div>
+        <div class="status-state-mark loading" id="status-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5m0 4h.01"/><circle cx="12" cy="12" r="9"/></svg>
+        </div>
+      </section>
+
+      <section class="history-section" aria-labelledby="history-title" data-reveal>
+        <div class="history-head">
+          <h2 id="history-title">Latest <mark>7 days</mark></h2>
+          <div class="history-controls">
+            <div class="history-ranges" role="group" aria-label="Status history range">
+              <button type="button" data-history-range="latest" aria-pressed="true">Latest</button>
+              <button type="button" data-history-range="30" aria-pressed="false">30 days</button>
+              <button type="button" data-history-range="60" aria-pressed="false">60 days</button>
+              <button type="button" data-history-range="90" aria-pressed="false">90 days</button>
+            </div>
+            <ul class="legend" aria-label="Status history legend">
+            <li><i></i>Working</li>
+            <li><i class="degraded"></i>Degraded</li>
+            <li><i class="down"></i>Down</li>
+            <li><i class="no-data"></i>No data</li>
+            </ul>
+          </div>
+        </div>
+        <div class="service-list" id="components" aria-live="polite">
+          <div class="status-empty">Loading monitored services…</div>
+        </div>
+      </section>
+
+      <section class="optional-section" id="active-section" hidden>
+        <h2>Active incidents</h2>
+        <div class="incident-list" id="active"></div>
+      </section>
+      <section class="optional-section" id="maintenance-section" hidden>
+        <h2>Scheduled maintenance</h2>
+        <div class="incident-list" id="maintenance"></div>
+      </section>
+    </main>
+    <footer class="site-footer status-footer">
+      <div class="footer-card">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <a class="footer-brand-link" href="/" aria-label="__INSTANCE_NAME__ home">__INSTANCE_ICON__<span>__INSTANCE_NAME__</span></a>
+            <p>A little corner of the internet for your people, made for the conversations that make a day better.</p>
+            <div class="footer-cta"><a class="fpill" href="/download/">Download</a></div>
+            <div class="footer-social">
+              <div class="social-links" aria-label="Dawgcord social links">
+                <a href="https://x.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3L12 13.9 4.9 22H1.8l7.3-8.4L.8 2h6.5l4.4 7.4L18.9 2Zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20Z"/></svg><span>X</span></a>
+                <a href="https://instagram.com/dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.8" r=".8" fill="currentColor" stroke="none"/></svg><span>Instagram</span></a>
+                <a href="https://youtube.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on YouTube"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.6 15.6V8.4l6.2 3.6-6.2 3.6Z"/></svg><span>YouTube</span></a>
+                <a href="https://tiktok.com/@dawgcord" target="_blank" rel="noopener noreferrer" aria-label="Dawgcord on TikTok"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.6 6.4a5.8 5.8 0 0 1-3.5-4.6h-4.2v13.5a3.1 3.1 0 1 1-3.1-3.1 3.3 3.3 0 0 1 1 .2V8.1a7.3 7.3 0 1 0 6.3 7.2V8.5a9.9 9.9 0 0 0 5.4 1.6V5.9c-.7.1-1.3.1-1.9.5Z"/></svg><span>TikTok</span></a>
+              </div>
+            </div>
+          </div>
+          <div class="footer-col"><h3>Explore</h3><a href="/">Home</a><a href="/#features">Features</a><a href="/download/">Download</a><a href="/updates">Updates</a><a href="/status/">Status</a></div>
+          <div class="footer-col"><h3>Resources</h3><a href="https://docs.dawgcord.lol/" title="Open Dawgcord documentation">Documentation</a><a href="/developers">Developer Portal</a><a href="/help">Help Centre</a><a href="/licenses">Open source</a><a href="/careers">Careers</a><a href="mailto:support@dawgcord.lol">Contact support</a></div>
+          <div class="footer-col"><h3>Safety</h3><a href="/guidelines">Community Guidelines</a><a href="/report">Report a user</a><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a><a href="/third-parties">Third-party services</a></div>
+        </div>
+        <div class="footer-wordmark" aria-hidden="true">__INSTANCE_NAME__</div>
+        <div class="footer-bottom"><span>© <span id="year"></span> __INSTANCE_NAME__</span><span>Powered by <a class="powered-link" href="https://github.com/meowcorded/meowcord" target="_blank" rel="noopener noreferrer">Meowcord</a></span></div>
+      </div>
+    </footer>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const safeArray = (value) => Array.isArray(value) ? value : [];
+      const relativeAge = (value) => {
+        const timestamp = value ? new Date(value).getTime() : NaN;
+        if (!Number.isFinite(timestamp)) return "time unavailable";
+        const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+        if (minutes < 1) return "just now";
+        if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+        const days = Math.floor(hours / 24);
+        return `${days} day${days === 1 ? "" : "s"} ago`;
+      };
+      const stateLabels = {
+        operational: "Working",
+        degraded_performance: "Slow",
+        partial_outage: "Slow",
+        major_outage: "Down",
+        under_maintenance: "Maintenance",
+        unknown: "No data",
+      };
+      const indicatorCopy = {
+        none: { title: "Everything's working", mark: "ok" },
+        maintenance: { title: "Maintenance in progress", mark: "maintenance" },
+        minor: { title: "Some services need attention", mark: "degraded" },
+        major: { title: "A service is experiencing an outage", mark: "outage" },
+        critical: { title: "Dawgcord is experiencing an outage", mark: "outage" },
+        unknown: { title: "Status is unavailable", mark: "loading" },
+      };
+      let refreshTimer;
+      let lastChecked = Date.now();
+      let checkmateUpdatedAt = null;
+      let lastLoadError = null;
+
+      const el = (tag, attrs = {}, ...children) => {
+        const node = document.createElement(tag);
+        for (const [key, value] of Object.entries(attrs)) {
+          if (key === "class") node.className = value;
+          else if (key === "text") node.textContent = value;
+          else node.setAttribute(key, value);
+        }
+        for (const child of children.flat()) {
+          if (child == null || child === false) continue;
+          node.append(child instanceof Node ? child : String(child));
+        }
+        return node;
+      };
+
+      function statusDescription(indicator) {
+        if (indicator === "none") return "All Dawgcord services are up and running.";
+        if (indicator === "maintenance") return "Some services are in scheduled maintenance.";
+        if (indicator === "minor") return "Some services are running slower than usual.";
+        if (indicator === "major" || indicator === "critical") return "A service is experiencing a disruption.";
+        return "Live service status is temporarily unavailable.";
+      }
+
+      function setOverallStatus(indicator) {
+        const state = indicatorCopy[indicator] || indicatorCopy.unknown;
+        const title = $("status-title");
+        title.replaceChildren(document.createTextNode(state.title.split(" ").slice(0, -1).join(" ") + " "), el("mark", {}, state.title.split(" ").slice(-1)[0]));
+        $("status-description").textContent = statusDescription(indicator);
+        const mark = $("status-mark");
+        mark.className = `status-state-mark ${state.mark}`;
+        const svg = indicator === "none"
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.2 4.2L19 6.5"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5m0 4h.01"/><circle cx="12" cy="12" r="9"/></svg>';
+        mark.innerHTML = svg;
+      }
+
+      function renderCheckedTime() {
+        if (lastLoadError) {
+          $("updated").textContent = "Status check unavailable · Retrying";
+          return;
+        }
+        const checkedAt = checkmateUpdatedAt || new Date(lastChecked).toISOString();
+        $("updated").textContent = `Last checked ${relativeAge(checkedAt)}`;
+      }
+
+      function serviceIcon(name, monitorType, monitorUrl) {
+        const label = `${name || ""} ${monitorType || ""} ${monitorUrl || ""}`.toLowerCase();
+        const url = (() => { try { return new URL(monitorUrl || ""); } catch { return null; } })();
+        const path = (url?.pathname || "").toLowerCase();
+        const type = (monitorType || "").toLowerCase();
+        const gateway = /media|proxy|gateway|websocket|web socket|socket|\bwss?\b|rtc|voice|realtime/.test(label);
+        const api = /\bapi\b|rest|graphql|backend/.test(label) || /\/(?:api|v[0-9]+)(?:\/|$)/.test(path);
+        const website = /website|web site|web app|frontend|front end|homepage|main site|dawgcord site/.test(label)
+          || (url && !api && !gateway && ["http", "https", "http(s)", "website", "http(s) monitor"].includes(type) && (path === "" || path === "/"));
+        if (gateway) {
+          return { kind: "gateway", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="m7.3 10.8 9.4-4.6M7.3 13.2l9.4 4.6"/></svg>' };
+        }
+        if (api) {
+          return { kind: "api", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="6" rx="1.7"/><rect x="3.5" y="14" width="17" height="6" rx="1.7"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg>' };
+        }
+        if (website) {
+          return { kind: "website", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>' };
+        }
+        return { kind: "generic", svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V6m0 6h16M9 6v12m6-12v12m5-12v12"/></svg>' };
+      }
+
+      let selectedRange = "latest";
+      let loadedComponents = [];
+
+      function selectedDayCount() {
+        return selectedRange === "latest" ? 7 : Number(selectedRange);
+      }
+
+      function rangeName() {
+        return selectedRange === "latest" ? "latest 7 days" : `${selectedDayCount()} days`;
+      }
+
+      function formatHistoryDate(value) {
+        const date = new Date(`${value}T12:00:00Z`);
+        return Number.isFinite(date.getTime())
+          ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }).format(date)
+          : value;
+      }
+
+      function dailyState(day) {
+        const total = Number(day.total_checks) || 0;
+        const up = Number(day.up_checks) || 0;
+        if (total > 0) {
+          if (up <= 0) return { type: "down", label: "Down" };
+          // The day is considered Working when at least 95% of its probes passed.
+          // This avoids painting an almost-perfect day as Degraded because of one retry.
+          if (up / total >= 0.95) return { type: "up", label: "Working" };
+          return { type: "degraded", label: "Degraded" };
+        }
+        if (day.indicator === "none") return { type: "up", label: "Working" };
+        if (day.indicator === "major") return { type: "degraded", label: "Degraded" };
+        if (day.indicator === "critical") return { type: "down", label: "Down" };
+        return { type: "no-data", label: "No data" };
+      }
+
+      function renderHistoryTitle() {
+        const count = selectedDayCount();
+        const prefix = selectedRange === "latest" ? "Latest " : "Last ";
+        $("history-title").replaceChildren(document.createTextNode(prefix), el("mark", {}, `${count} days`));
+        document.querySelectorAll("[data-history-range]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.historyRange === selectedRange));
+        });
+      }
+
+      function makeComponent(component) {
+        const name = component.name || "Unnamed service";
+        const rawStatus = component.status || "unknown";
+        const statusClass = rawStatus === "operational" ? "operational"
+          : rawStatus === "under_maintenance" ? "maintenance"
+          : rawStatus === "major_outage" ? "down"
+          : rawStatus === "partial_outage" || rawStatus === "degraded_performance" ? "degraded" : "unknown";
+        const statusLabel = stateLabels[rawStatus] || "No data";
+        const daily = safeArray(component.uptime_days);
+        const visibleDays = daily.slice(-selectedDayCount());
+        const totals = visibleDays.reduce((result, day) => ({
+          total: result.total + (Number(day.total_checks) || 0),
+          up: result.up + (Number(day.up_checks) || 0),
+        }), { total: 0, up: 0 });
+        const uptimeValue = totals.total > 0 ? (totals.up / totals.total) * 100 : Number.NaN;
+        const uptimeLabel = Number.isFinite(uptimeValue)
+          ? `${uptimeValue.toFixed(uptimeValue >= 99.995 ? 0 : 2)}% up in ${rangeName()}`
+          : "No uptime data yet";
+        const avgResponse = component.monitor_avg_response_ms == null ? Number.NaN : Number(component.monitor_avg_response_ms);
+        const responseLabel = Number.isFinite(avgResponse) ? `${Math.round(avgResponse)} ms` : null;
+        const article = el("article", { class: "service reveal-on-scroll", "data-component-id": component.id || "", "data-reveal": "" });
+        const iconData = serviceIcon(name, component.monitor_type, component.monitor_url);
+        const icon = el("span", { class: `service-icon ${iconData.kind}`, "aria-hidden": "true" });
+        icon.innerHTML = iconData.svg;
+        const meta = el("small", {}, uptimeLabel);
+        if (responseLabel) {
+          meta.append(el("span", { class: "separator", "aria-hidden": "true" }, " · "), document.createTextNode(responseLabel));
+        }
+        const ident = el("div", { class: "service-ident" }, icon,
+          el("div", { class: "service-name" }, el("h3", {}, name), meta));
+        const state = el("span", { class: `service-state ${statusClass}` }, statusLabel);
+        article.append(el("div", { class: "service-top" }, ident, state));
+
+        const bars = el("div", { class: "bars", role: "group", "aria-label": `${name}: ${uptimeLabel}; daily status over the ${rangeName()}` });
+        bars.style.setProperty("--history-days", String(Math.max(visibleDays.length, 1)));
+        visibleDays.forEach((day) => {
+          const status = dailyState(day);
+          const dateLabel = formatHistoryDate(day.date);
+          const mark = el("i", { class: status.type, tabindex: "0", role: "img", "aria-label": `${dateLabel}: ${status.label}` });
+          mark.append(el("span", { class: "history-tip", "aria-hidden": "true" }, el("b", {}, dateLabel), status.label));
+          bars.append(mark);
+        });
+        if (!visibleDays.length) bars.append(el("i", { class: "no-data", role: "img", "aria-label": "No history data" }));
+        const startLabel = selectedRange === "latest" ? "7 days ago" : `${selectedDayCount()} days ago`;
+        article.append(bars, el("div", { class: "bars-ends" }, el("span", {}, startLabel), el("span", {}, "Today")));
+        return article;
+      }
+
+      function renderComponents() {
+        $("components").replaceChildren(...(loadedComponents.length
+          ? loadedComponents.map(makeComponent)
+          : [el("div", { class: "status-empty" }, "No monitored services are configured yet.")]));
+      }
+
+      document.querySelectorAll("[data-history-range]").forEach((button) => {
+        button.addEventListener("click", () => {
+          selectedRange = button.dataset.historyRange || "latest";
+          renderHistoryTitle();
+          renderComponents();
+        });
+      });
+      renderHistoryTitle();
+
+      function makeIncident(item) {
+        const state = item.status || (item.is_maintenance ? "Maintenance" : "Open");
+        return el("article", { class: "incident" },
+          el("div", { class: "incident-head" }, el("h3", {}, item.name || "Service update"), el("span", { class: "incident-state" }, state)),
+          item.created_at ? el("div", { class: "incident-meta" }, `Started ${new Date(item.created_at).toLocaleString()}`) : null,
+          item.body ? el("p", { class: "incident-body" }, item.body) : null);
+      }
+
+      async function load() {
+        clearTimeout(refreshTimer);
+        try {
+          const response = await fetch("/api/v9/status/summary.json", { cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" } });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const summary = await response.json();
+          loadedComponents = safeArray(summary.components);
+          const indicator = summary.status?.indicator || "unknown";
+
+          lastChecked = Date.now();
+          const updateTimestamp = summary.page?.updated_at;
+          checkmateUpdatedAt = indicator !== "unknown" && updateTimestamp && Date.parse(updateTimestamp) > 1_000_000_000_000 ? updateTimestamp : null;
+          lastLoadError = null;
+          setOverallStatus(indicator);
+          renderCheckedTime();
+          renderComponents();
+
+          const incidents = safeArray(summary.incidents);
+          const maintenance = safeArray(summary.scheduled_maintenances);
+          const activeSection = $("active-section");
+          const maintenanceSection = $("maintenance-section");
+          activeSection.hidden = incidents.length === 0;
+          maintenanceSection.hidden = maintenance.length === 0;
+          if (incidents.length) $("active").replaceChildren(...incidents.map(makeIncident));
+          if (maintenance.length) $("maintenance").replaceChildren(...maintenance.map(makeIncident));
+
+          refreshTimer = setTimeout(load, 60000);
+        } catch (error) {
+          lastLoadError = error?.message || "network error";
+          setOverallStatus("unknown");
+          $("components").replaceChildren(el("div", { class: "status-empty" }, "Status history is temporarily unavailable."));
+          renderCheckedTime();
+          refreshTimer = setTimeout(load, 30000);
+        }
+      }
+
+      load();
+      window.setInterval(renderCheckedTime, 60000);
+    </script>
+<script src="/assets/site-shell.js?v=20261031-build-15"></script>
+    <script src="/assets/footer-wordmark.js?v=20261101-w1" defer></script>
+  </body>
+</html>
